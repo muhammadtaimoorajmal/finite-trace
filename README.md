@@ -19,8 +19,8 @@ is declined with a warning, and a malformed one gets a position-based syntax err
 | Module | Content | Status |
 | --- | --- | --- |
 | 1 | RE validation with position-based errors, parser, **Thompson's Construction** (all intermediate steps, ε-NFA transition table, diagram) | ✅ done |
-| 2 | ε-closure and **Subset Construction** (each DFA state is a subset of NFA states; start and final states marked) | next |
-| 3 | **DFA Minimization**, done by hand two ways: **Table-Filling** and **Partition** method, with before/after tables and merged states highlighted | |
+| 2 | ε-closure and **Subset Construction** (each DFA state is a subset of NFA states; start and final states marked) | ✅ done |
+| 3 | **DFA Minimization**, done by hand two ways: **Table-Filling** and **Partition** method, with before/after tables and merged states highlighted | next |
 | 4 | **String simulation** module (`q0 --a--> q1 … Final State → String Accepted`), many strings, animation, full interface | |
 | 5 | Full live testing, documentation, final polish | |
 
@@ -35,6 +35,15 @@ is declined with a warning, and a malformed one gets a position-based syntax err
   28 ε-moves, with start **q0** and final **q35**. The app lists all 26 intermediate steps and shows the
   ε-NFA transition table and diagram (start green, final blue double circle, ε-moves dashed).
 
+## Module 2: what it does
+
+- **ε-closure** (depth-first search over ε-moves) and **move(T, x)**.
+- **Subset Construction:** start state **A = ε-closure({q0})**; for every DFA state T and symbol x,
+  U = ε-closure(move(T, x)). For Project 29 this gives **10 DFA states: A to I and the dead state ∅**,
+  with start **A** and finals **E, G, I** (each contains the NFA final state q35).
+- The app shows the start-state computation, every move / ε-closure step, each DFA state as a subset of
+  NFA states, the DFA transition table and the DFA diagram (the dead state ∅ can be shown with a switch).
+
 ## Project structure
 
 ```text
@@ -42,11 +51,13 @@ app.py                  Streamlit interface
 automata/
   regex.py              validation (position-based errors) and the recursive descent parser
   thompson.py           Thompson's Construction: syntax tree -> ε-NFA, with every step recorded
+  subset.py             ε-closure, move and Subset Construction: ε-NFA -> DFA
   model.py              the Automaton class used by every machine
   diagram.py            automatic Graphviz state diagrams
 tests/
   test_regex.py         validation messages and operator precedence
   test_thompson.py      NFA structure, and the language checked against Python's re
+  test_subset.py        ε-closure, the DFA states and subsets, and the DFA language
   test_app.py           the interface (Streamlit AppTest)
 ```
 

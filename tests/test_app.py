@@ -13,7 +13,8 @@ def test_project_expression_builds_the_thompson_nfa():
     at = app()
     assert not at.exception
     assert "Project 29 regular expression accepted" in at.success[0].value
-    assert [m.value for m in at.metric][1:] == ["36", "41", "28"]
+    assert [m.value for m in at.metric] == ["{a, b, c, d}", "36", "10", "3"]
+    assert len(at.tabs) == 2
     assert any("26 fragments" in m.value for m in at.markdown)
 
 
@@ -31,3 +32,11 @@ def test_invalid_expressions_show_errors_and_nothing_else():
         at = app(text)
         assert message in at.error[0].value and "Invalid Regular Expression" in at.error[0].value
         assert not at.tabs and not at.exception
+
+
+def test_subset_construction_tab():
+    at = app()
+    assert any("A = ε-closure({q0}) = {q0, q1, q2, q3, q4, q5, q7, q14, q19, q20, q24, q29}" in i.value for i in at.info)
+    assert any("Final states: E, G, I" in s.value for s in at.success)
+    at.toggle[0].set_value(True).run()
+    assert not at.exception

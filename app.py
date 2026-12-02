@@ -6,8 +6,9 @@ All algorithms are in the automata/ folder; this file only shows the results.
 import streamlit as st
 
 from automata.diagram import to_dot
-from automata.model import EPS
+from automata.model import EMPTY, EPS
 from automata.regex import LANGUAGE, PROJECT_RE, NotProjectRegex, RegexError, parse_project, to_text
+from automata.subset import subset_construction
 from automata.thompson import thompson
 
 st.set_page_config(page_title="FiniteTrace · Project 29", page_icon="🔁", layout="wide")
@@ -59,18 +60,22 @@ except NotProjectRegex as error:
     st.stop()
 
 nfa, steps = thompson(tree)
+dfa, subsets, subset_steps = subset_construction(nfa)
 eps_moves = sum(len(t) for (_, x), t in nfa.delta.items() if x == EPS)
 moves = sum(len(t) for t in nfa.delta.values())
 st.success(plain(f"Project 29 regular expression accepted, read as: {to_text(tree)}"))
 c = st.columns(4)
 c[0].metric("Alphabet Σ", "{" + ", ".join(nfa.alphabet) + "}")
-c[1].metric("ε-NFA states", len(nfa.states))
-c[2].metric("Transitions", moves, help="symbol moves + ε-moves")
-c[3].metric("ε-moves", eps_moves)
+c[1].metric("ε-NFA states", len(nfa.states), help=f"{moves} transitions, of which {eps_moves} are ε-moves")
+c[2].metric("DFA states", len(dfa.states), help="including the dead state ∅")
+c[3].metric("Final DFA states", len(dfa.finals))
+show_dead = st.toggle("Draw the dead state ∅ in the DFA diagrams", False,
+                      help="Every move that is not drawn goes to the dead state ∅.")
+hide = set() if show_dead else {EMPTY}
 st.caption("Diagram colours: 🟢 start state · 🔵 final state (double circle) · ⚪ normal state · "
            "dashed arrow = ε-move")
 
-(tab_nfa,) = st.tabs(["① RE → ε-NFA (Thompson's Construction)"])
+tab_nfa, tab_dfa = st.tabs(["① RE → ε-NFA (Thompson's Construction)", "② ε-NFA → DFA (Subset Construction)"])
 
 # ---------------------------------------------------------------- ① Thompson's construction
 with tab_nfa:
@@ -90,3 +95,35 @@ the parts are joined with **ε-moves**:
     st.graphviz_chart(to_dot(nfa), width="stretch")
     st.markdown("**ε-NFA transition table** (→ start, * final, — no move; the ε column holds the ε-moves)")
     table(nfa.table())
+
+# ---------------------------------------------------------------- ② subset construction
+with tab_dfa:
+    st.subheader("Subset Construction")
+    st.markdown("""Each DFA state is the **set of NFA states** the NFA can be in at the same time.
+* **ε-closure(T):** every NFA state reachable from T using only ε-moves (T included)
+* **move(T, x):** every NFA state reachable from T by one move on x
+
+**1.** Start state **A = ε-closure({q0})**.  **2.** For each DFA state T and symbol x: **U = ε-closure(move(T, x))**.
+**3.** A set not seen before becomes a new DFA state; the empty set **∅** is the dead state.
+**4.** A DFA state is **final** if its set contains the NFA final state.""")
+    st.info(f"Start state:  A = ε-closure({{{nfa.start}}}) = {subsets['A']}")
+    useful = [row for row in subset_steps if row["move(T, x)"] != EMPTY]
+    st.markdown(f"**Computing the transitions** ({len(useful)} moves that are not empty; "
+                "every other move leads to the dead state ∅)")
+    table(useful, wide="ε-closure(move)")
+    with st.expander(f"Show all {len(subset_steps)} computations, including the moves to ∅"):
+        table(subset_steps, wide="ε-closure(move)")
+
+    final_nfa = ", ".join(sorted(nfa.finals))
+    st.markdown("**DFA states as subsets of NFA states**")
+    table([{"DFA state": ("→ " if s == dfa.start else "") + ("* " if s in dfa.finals else "") + s,
+            "NFA states (subset)": subsets[s],
+            "Final?": f"Yes (contains {final_nfa})" if s in dfa.finals else "No"} for s in dfa.states],
+          wide="NFA states (subset)")
+    st.success(f"Start state: {dfa.start}.  Final states: {', '.join(sorted(dfa.finals))}, because each of "
+               f"their subsets contains the NFA final state {final_nfa}.  ∅ is the dead state.")
+    st.markdown("**DFA transition table** (→ start, * final)")
+    table(dfa.table())
+    st.markdown(f"**DFA state diagram:** {len(dfa.states)} states" +
+                ("" if show_dead else " (the dead state ∅ is not drawn; every missing move goes to ∅)"))
+    st.graphviz_chart(to_dot(dfa, hide=hide), width="content")
