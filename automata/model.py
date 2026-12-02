@@ -1,16 +1,16 @@
-"""The data structure used by both machines (NFA and DFA)."""
+"""The data structure shared by every machine: ε-NFA, DFA and minimized DFA."""
 from dataclasses import dataclass, field
 
-DEAD = "φ"  # the empty set = dead (trap) state
+EPS = "ε"     # label of an ε-move (a move that reads no input)
+EMPTY = "∅"   # the empty set of states (in a DFA: the dead state)
 
 
 @dataclass
 class Automaton:
-    states: list    # state names in display order
-    alphabet: list  # input symbols: ["a", "b", "c", "d"]
+    states: list    # state names in display order, e.g. ["q0", "q1", ...]
+    alphabet: list  # input symbols, e.g. ["a", "b", "c", "d"]
     start: str
     finals: set
-    is_dfa: bool = False  # a DFA has exactly one next state for every (state, symbol)
     delta: dict = field(default_factory=dict)  # (state, symbol) -> set of next states
 
     def add(self, src, symbol, dst):
@@ -18,24 +18,29 @@ class Automaton:
         self.delta.setdefault((src, symbol), set()).add(dst)
 
     def next(self, state, symbol):
-        """All states reachable from `state` on `symbol` (empty set if none)."""
+        """All states reachable from `state` on `symbol` (an empty set if none)."""
         return self.delta.get((state, symbol), set())
 
+    def symbols(self):
+        """Table columns: the alphabet, plus ε if the machine has ε-moves."""
+        has_eps = any(symbol == EPS for _, symbol in self.delta)
+        return self.alphabet + ([EPS] if has_eps else [])
+
     def edges(self):
-        """Every transition as (src, symbol, dst)."""
+        """Every transition as (src, symbol, dst), in a stable order."""
         for src in self.states:
-            for symbol in self.alphabet:
+            for symbol in self.symbols():
                 for dst in sorted(self.next(src, symbol), key=self.states.index):
                     yield src, symbol, dst
 
     def show(self, states):
-        """A set of states as text: {B,E}, or φ for the empty set."""
+        """A set of states as text, e.g. {q1, q29}; ∅ for the empty set."""
         return set_name(states, self.states)
 
     def table(self, extra=None):
-        """Transition table rows. → marks the start state, * marks final states.
+        """Transition table rows. → marks the start state, * marks final states, — means no move.
 
-        `extra` adds a column, e.g. {"NFA states": {"q2": "{B,E}", ...}}.
+        `extra` adds columns, e.g. {"NFA states": {"A": "{q0, q1}", ...}}.
         """
         rows = []
         for state in self.states:
@@ -43,16 +48,15 @@ class Automaton:
             row = {"State": mark + state}
             for column, values in (extra or {}).items():
                 row[column] = values[state]
-            for symbol in self.alphabet:
+            for symbol in self.symbols():
                 targets = self.next(state, symbol)
-                # DFA cell: the one next state.  NFA cell: the set of next states.
-                row[symbol] = next(iter(targets)) if self.is_dfa else self.show(targets)
+                row[symbol] = ", ".join(sorted(targets, key=self.states.index)) if targets else "—"
             rows.append(row)
         return rows
 
 
 def set_name(states, order):
-    """Name of a set of states, e.g. {B,E}; the empty set is φ."""
+    """Name of a set of states, e.g. {q1, q29}; the empty set is ∅."""
     if not states:
-        return DEAD
-    return "{" + ",".join(sorted(states, key=order.index)) + "}"
+        return EMPTY
+    return "{" + ", ".join(sorted(states, key=order.index)) + "}"

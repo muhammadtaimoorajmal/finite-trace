@@ -1,86 +1,53 @@
 # FiniteTrace: Project 29
 
-**Regular Expression → NFA → NFA to DFA conversion → DFA, with step-by-step animation.**
+**RE → ε-NFA (Thompson's Construction) → DFA (Subset Construction) → Minimized DFA**
 
-Semester project for *Theory of Automata*. Student: **Muhammad Taimoor Ajmal**, Project 29.
+Semester project (Complex Computing Problem) for *Theory of Automata*, Riphah International University.
+Student: **Muhammad Taimoor Ajmal**, Project 29.
 
 | | |
 | --- | --- |
-| **Regular expression** | `(b + bbb + bb)* cc + ad + bbd` |
-| **Notation** | `+` = union (OR), `*` = repeat zero or more times, side by side = concatenation |
-| **Language** | `b*cc ∪ {ad, bbd}` over the alphabet {a, b, c, d}, because any mix of b, bb and bbb is just any number of b's |
-| **Accepted** | `cc`, `bcc`, `bbbbcc`, `ad`, `bbd` |
-| **Rejected** | `bd`, `bad`, `bbbd`, `acc`, ε (empty string) |
+| **Project 29 expression** | `(b + bbb + bb)* cc + ad + bbd` |
+| **Notation** | `+` = union (OR), `*` = Kleene star, side by side = concatenation, `ε` = empty string |
+| **Language** | `b*cc ∪ {ad, bbd}` over the alphabet {a, b, c, d} |
 
-The app works **only for this regular expression**. Any other regular expression is declined with a warning, and a malformed one gets a clear syntax error.
+The program takes **any valid regular expression** as input. The Project 29 expression is the
+default, and the example from the project instructions, `(a + b)*abb`, is one click away.
 
-## 1. The NFA (7 states: A to G)
+## Progress (built in 5 modules)
 
-The NFA has a start state **A**, one branch for each part of the union, and **one final state G** shared by all branches:
+| Module | Content | Status |
+| --- | --- | --- |
+| 1 | RE validation with position-based errors, parser, **Thompson's Construction** (all intermediate steps, ε-NFA transition table, diagram) | ✅ done |
+| 2 | ε-closure and **Subset Construction** (each DFA state is a subset of NFA states; start and final states marked) | next |
+| 3 | **DFA Minimization**, done by hand two ways: **Table-Filling** and **Partition** method, with before/after tables and merged states highlighted | |
+| 4 | **String simulation** module (`q0 --a--> q1 … Final State → String Accepted`), many strings, animation, full interface | |
+| 5 | Full live testing, documentation, final polish | |
 
-| Branch | Path |
-| --- | --- |
-| `(b + bbb + bb)* cc` | A -b→ B, **B loops on b**, then A or B -c→ C -c→ G |
-| `ad` | A -a→ D -d→ G |
-| `bbd` | A -b→ E -b→ F -d→ G |
+## Module 1: what it does
 
-The b-loop has its own state B, not the start state A. If A had the loop, the NFA would also accept `bad` and `bbbd`, which are **not** in the language, because the star only applies to `cc`.
-
-![NFA](assets/nfa.png)
-
-## 2. NFA → DFA conversion (subset construction)
-
-This uses the method from class:
-
-1. The start set {A} becomes DFA state **q0**.
-2. For each new set and each symbol, the next set is the union of the NFA moves of its states.
-3. A set not seen before becomes the next state q1, q2, …. The empty set φ becomes the **trap state qT**.
-4. A DFA state is final if its set contains G.
-
-The app builds the DFA one row at a time and explains every cell, for example `δ({B,E}, b) = δ(B,b) ∪ δ(E,b) = {B} ∪ {F} = {B,F} → q5`.
-
-![Conversion step by step](assets/conversion.png)
-
-## 3. The DFA (8 states: q0 to q6 and the trap qT)
-
-| State | NFA states | Meaning | a | b | c | d |
-| --- | --- | --- | --- | --- | --- | --- |
-| → q0 | {A} | start | q1 | q2 | q3 | qT |
-| q1 | {D} | read a | qT | qT | qT | q4 |
-| q2 | {B,E} | read b | qT | q5 | q3 | qT |
-| q3 | {C} | read b\*c | qT | qT | q4 | qT |
-| qT | φ | trap (dead) | qT | qT | qT | qT |
-| * q4 | {G} | **final** | qT | qT | qT | qT |
-| q5 | {B,F} | read bb | qT | q6 | q3 | q4 |
-| q6 | {B} | read bbb… | qT | q6 | q3 | qT |
-
-By default the diagram leaves out qT, as in class: every move that is not drawn goes to qT. Use the **Draw trap state qT** switch to show the complete DFA. During an animation, qT appears as soon as the string reaches it.
-
-![DFA](assets/dfa.png)
-
-## 4. Animation and testing
-
-1. Type any string in the **Test string** box (leave it empty or type ε for the empty string) and press **Run ▶**. It runs on both the NFA (tab ①) and the DFA (tab ③).
-2. Use **Reset, Back, Play/Pause and Next** to step through it:
-   - **NFA:** every current state glows yellow, and each step lists every branch (`A --b--> B`, `A --b--> E`). A branch with no move dies (`B --d--> φ`).
-   - **NFA → DFA:** the DFA grows one row at a time.
-   - **DFA:** one state at a time, ending with `q4 is Final State → String Accepted` or `qT is not a Final State → String Rejected`.
-3. Tab ④ tests many strings at once and shows both traces.
-
-![DFA animation](assets/dfa_animation.png)
+- **Validation:** clear, position-based messages, for example
+  `(a+b` → *Invalid Regular Expression: Missing closing parenthesis at position 4*,
+  `a++b` → *Invalid repetition '++' at position 3*.
+- **Parser:** recursive descent, one function per precedence level (`*` > concatenation > `+`).
+- **Thompson's Construction:** every sub-expression becomes a fragment with one start and one final
+  state, joined with ε-moves. For Project 29 this gives **36 states (q0 to q35)**, 13 symbol moves and
+  28 ε-moves, with start **q0** and final **q35**. The app lists all 26 intermediate steps and shows the
+  ε-NFA transition table and diagram (start green, final blue double circle, ε-moves dashed).
 
 ## Project structure
 
 ```text
-app.py                 Streamlit interface (tabs, tables, diagrams, animation)
+app.py                  Streamlit interface
 automata/
-  regex.py             checks the RE: syntax errors, and "is it the Project 29 RE?"
-  nfa.py               the NFA: one branch per part of the RE, final state G
-  convert.py           NFA -> DFA by subset construction, row by row
-  simulate.py          runs a string and builds the trace (q0 --a--> q1 ...)
-  model.py             the Automaton class used by both machines
-  diagram.py           Graphviz drawing (green start, blue double-circle final)
-tests/test_project.py  30 tests
+  regex.py              validation (position-based errors) and the recursive descent parser
+  thompson.py           Thompson's Construction: syntax tree -> ε-NFA, with every step recorded
+  model.py              the Automaton class used by every machine
+  diagram.py            automatic Graphviz state diagrams
+tests/
+  test_regex.py         validation messages and operator precedence
+  test_thompson.py      NFA structure, and the language checked against Python's re
+  test_app.py           the interface (Streamlit AppTest)
 ```
 
 ## Run it
@@ -104,17 +71,6 @@ Then open <http://localhost:8501>. After pulling new code, stop the app with Ctr
 ```bash
 python -m pytest
 ```
-
-The tests check:
-
-- every error message
-- the NFA
-- the DFA table and the conversion steps
-- that the DFA is the same machine as the hand-drawn class DFA
-- the trace text
-- the interface
-
-They also check that **both machines accept exactly `b*cc ∪ {ad, bbd}`**. Every string over {a, b, c, d} up to length 7 is compared with Python's `re`.
 
 ## License
 

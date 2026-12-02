@@ -1,19 +1,23 @@
-"""Step 0: check the regular expression the user typed.
+"""Step 1: check a regular expression and turn it into a syntax tree.
 
-Textbook notation:  +  union (OR),  *  Kleene star,  writing side by side = concatenation.
-Precedence (high to low):  *   then concatenation   then +
+Textbook notation (as used in class):
+    a + b    union (OR)
+    a*       Kleene star (zero or more times)
+    ab       concatenation (symbols written side by side)
+    ε        the empty string (Λ is also accepted)
+Precedence: * binds tightest, then concatenation, then +.  Example: ab* + c = (a(b*)) + c
+
+The syntax tree uses tuples:
+    ("symbol", "a")   ("eps",)   ("concat", left, right)   ("union", left, right)   ("star", inner)
 """
 
-PROJECT_RE = "(b + bbb + bb)* cc + ad + bbd"
-LANGUAGE = "b*cc ∪ {ad, bbd}"  # the set of strings our RE describes
+PROJECT_RE = "(b + bbb + bb)* cc + ad + bbd"  # Project 29
+EXAMPLE_RE = "(a + b)*abb"                    # the example from the project instructions
+EMPTY = "εΛ"                                   # symbols that mean the empty string
 
 
 class RegexError(ValueError):
-    """The input is not a well-formed regular expression."""
-
-
-class NotProjectRegex(ValueError):
-    """The input is valid, but it is not the Project 29 regular expression."""
+    """The input is not a valid regular expression (the message says what and where)."""
 
 
 def tokenize(text):
@@ -22,18 +26,19 @@ def tokenize(text):
     for pos, ch in enumerate(text, start=1):
         if ch.isspace():
             continue
-        if ch not in "+*()εΛ" and not (ch.isascii() and ch.isalnum()):  # ε / Λ = the empty string
-            raise RegexError(f"Invalid symbol '{ch}' at position {pos}. Allowed: letters, digits, ε, + * ( )")
+        if ch not in "+*()" and ch not in EMPTY and not (ch.isascii() and ch.isalnum()):
+            raise RegexError(f"Invalid symbol '{ch}' at position {pos}. "
+                             "Allowed: letters, digits, ε, and the operators + * ( )")
         tokens.append((ch, pos))
     return tokens
 
 
-def check_syntax(text):
-    """Raise RegexError with a clear message if the expression is malformed."""
+def validate(text):
+    """Raise RegexError with a clear, position-based message if the expression is malformed."""
     if not text.strip():
         raise RegexError("Please enter a regular expression.")
-    open_parens = []        # positions of '(' not closed yet
-    prev, prev_pos = None, 0  # the previous token
+    open_parens = []          # positions of '(' that are not closed yet
+    prev, prev_pos = None, 0  # the previous token and its position
     for ch, pos in tokenize(text):
         if ch == "(":
             open_parens.append(pos)
@@ -43,28 +48,93 @@ def check_syntax(text):
             if prev == "(":
                 raise RegexError(f"Empty parentheses '()' at position {prev_pos}.")
             if prev == "+":
-                raise RegexError(f"'+' at position {prev_pos} has no right-hand side.")
+                raise RegexError(f"'+' at position {prev_pos} has no right operand.")
             open_parens.pop()
         elif ch == "+":
             if prev == "+":
-                raise RegexError(f"Two operators in a row ('++') at position {pos}.")
+                raise RegexError(f"Invalid repetition '++' at position {pos}: '+' needs an expression on both sides.")
             if prev in (None, "("):
-                raise RegexError(f"'+' at position {pos} has no left-hand side.")
+                raise RegexError(f"'+' at position {pos} has no left operand.")
         elif ch == "*" and prev in (None, "(", "+"):
-            raise RegexError(f"'*' at position {pos} has nothing to repeat.")
+            raise RegexError(f"Invalid repetition: '*' at position {pos} has nothing to repeat.")
         prev, prev_pos = ch, pos
     if prev == "+":
-        raise RegexError(f"'+' at position {prev_pos} (end of expression) has no right-hand side.")
+        raise RegexError(f"'+' at position {prev_pos} has no right operand.")
     if open_parens:
-        raise RegexError(f"Missing closing parenthesis for '(' at position {open_parens[-1]}.")
+        raise RegexError(f"Missing closing parenthesis at position {len(text.rstrip())} "
+                         f"(the '(' at position {open_parens[-1]} is never closed).")
 
 
-def validate(text):
-    """Accept only the Project 29 RE (spaces ignored). Raise RegexError or NotProjectRegex otherwise."""
-    check_syntax(text)
-    if "".join(text.split()) != "".join(PROJECT_RE.split()):
-        raise NotProjectRegex(
-            f"'{text.strip()}' is a valid regular expression, but this machine is built only for "
-            f"Project 29: {PROJECT_RE}"
-        )
+class Parser:
+    """Recursive descent parser: one method per precedence level.
 
+    union  := concat ('+' concat)*      lowest precedence
+    concat := star star*                symbols side by side
+    star   := atom '*'*                 highest precedence
+    atom   := symbol | ε | '(' union ')'
+    """
+
+    def __init__(self, text):
+        self.tokens = [ch for ch, _ in tokenize(text)]
+        self.i = 0
+
+    def peek(self):
+        return self.tokens[self.i] if self.i < len(self.tokens) else None
+
+    def take(self):
+        self.i += 1
+        return self.tokens[self.i - 1]
+
+    def union(self):
+        node = self.concat()
+        while self.peek() == "+":
+            self.take()
+            node = ("union", node, self.concat())
+        return node
+
+    def concat(self):
+        node = self.star()
+        while self.peek() not in (None, "+", ")"):
+            node = ("concat", node, self.star())
+        return node
+
+    def star(self):
+        node = self.atom()
+        while self.peek() == "*":
+            self.take()
+            node = ("star", node)
+        return node
+
+    def atom(self):
+        ch = self.take()
+        if ch == "(":
+            node = self.union()
+            self.take()  # the matching ')'
+            return node
+        return ("eps",) if ch in EMPTY else ("symbol", ch)
+
+
+def parse(text):
+    """Validate the expression, then return its syntax tree."""
+    validate(text)
+    return Parser(text).union()
+
+
+def to_text(node):
+    """Write a syntax tree back as a regular expression, with brackets only where needed."""
+    level = {"union": 1, "concat": 2, "star": 3, "symbol": 3, "eps": 3}
+
+    def wrap(child, need):
+        text = to_text(child)
+        return f"({text})" if level[child[0]] < need else text
+
+    kind = node[0]
+    if kind == "symbol":
+        return node[1]
+    if kind == "eps":
+        return "ε"
+    if kind == "star":
+        return wrap(node[1], 3) + "*"
+    if kind == "concat":
+        return wrap(node[1], 2) + wrap(node[2], 2)
+    return f"{to_text(node[1])} + {to_text(node[2])}"

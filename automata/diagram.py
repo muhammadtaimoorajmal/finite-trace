@@ -1,18 +1,27 @@
-"""Graphviz DOT text for a state diagram.
+"""Graphviz DOT text for a state diagram (drawn automatically for every machine).
 
-Start state green, final states blue double circles, other states white.
+Visual cues from the project instructions:
+    start state  -> green (with an incoming start arrow)
+    final states -> blue double circles
+    other states -> white
+    ε-moves      -> dashed arrows
 During an animation the current states glow yellow and the arrows just used turn yellow.
 """
+from .model import EPS
+
 GREEN, BLUE, WHITE, YELLOW, LINE = "#22c55e", "#60a5fa", "#ffffff", "#facc15", "#94a3b8"
 
 
 def to_dot(machine, active=(), used=(), hide=(), path=()):
-    """active: states to highlight. used: (src, symbol, dst) moves to highlight.
-    hide: states not drawn (the trap state qT; every missing arrow goes there).
-    path: moves taken so far; a hidden state reached by the run is drawn with these moves."""
+    """Return DOT text for `machine`.
+
+    active: states to highlight.   used: (src, symbol, dst) moves to highlight.
+    hide:   states not drawn (the dead state; every missing arrow goes there).
+    path:   moves taken so far; a hidden state reached by a run is drawn with these moves.
+    """
     out = [
         "digraph {",
-        '  rankdir=LR; bgcolor="transparent"; nodesep=0.35; ranksep=0.5;',
+        '  rankdir=LR; bgcolor="transparent"; nodesep=0.3; ranksep=0.45;',
         f'  node [shape=circle, style=filled, fillcolor="{WHITE}", color="{LINE}", '
         'fontname="Helvetica", fontsize=13, fontcolor="#0f172a"];',
         f'  edge [color="{LINE}", fontcolor="#e2e8f0", fontname="Helvetica", fontsize=13, arrowsize=0.7];',
@@ -39,6 +48,8 @@ def to_dot(machine, active=(), used=(), hide=(), path=()):
             arrows.setdefault((src, dst), []).append(symbol)
     for (src, dst), symbols in arrows.items():
         attrs = [f'label=" {", ".join(symbols)} "']
+        if symbols == [EPS]:
+            attrs.append("style=dashed")
         if any((src, symbol, dst) in used for symbol in symbols):
             attrs += [f'color="{YELLOW}"', f'fontcolor="{YELLOW}"', "penwidth=3"]
         out.append(f'  "{src}" -> "{dst}" [{", ".join(attrs)}];')
