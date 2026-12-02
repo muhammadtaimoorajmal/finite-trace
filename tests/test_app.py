@@ -14,7 +14,7 @@ def test_project_expression_builds_the_thompson_nfa():
     assert not at.exception
     assert "Project 29 regular expression accepted" in at.success[0].value
     assert [m.value for m in at.metric] == ["{a, b, c, d}", "36", "10", "8"]
-    assert len(at.tabs) == 6  # four main tabs + the two minimization methods
+    assert len(at.tabs) == 8  # six main tabs + the two minimization methods
     assert any("26 fragments" in m.value for m in at.markdown)
 
 
@@ -82,7 +82,24 @@ def test_multiple_strings_table():
     at = app()
     at.text_area[0].set_value("\n".join(["cc", "bd", "ε", "abx"])).run()
     assert any("'x'" in e.value for e in at.error)
-    data = at.dataframe[-1].value
+    data = next(d.value for d in at.dataframe if "DFA agrees" in d.value.columns)
     assert list(data["String"]) == ["cc", "bd", "ε"]
     assert list(data["Result"]) == ["✅ Accepted", "❌ Rejected", "❌ Rejected"]
     assert list(data["DFA agrees"]) == ["yes", "yes", "yes"]
+
+
+def test_input_and_output_example_follows_the_instructions():
+    at = app()
+    assert any(c.value == "Regular Expression: (b + bbb + bb)* cc + ad + bbd\nTest String: bbd" for c in at.code)
+    assert any(s.value == "String Result: Accepted" for s in at.success)
+    at = run_string(at, "bd")
+    assert any(c.value.endswith("Test String: bd") for c in at.code)
+    assert any(e.value == "String Result: Rejected" for e in at.error)
+
+
+def test_theory_and_code_tab_lists_every_concept():
+    at = app()
+    concepts = next(m.value for m in at.markdown if m.value.startswith("| Automata concept"))
+    for concept in ["Thompson's Construction", "ε-closure", "subsets of NFA states", "Table-Filling", "Partition",
+                    "Merging", "String acceptance", "State diagrams"]:
+        assert concept in concepts

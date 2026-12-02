@@ -22,7 +22,9 @@ is declined with a warning, and a malformed one gets a position-based syntax err
 | 2 | ε-closure and **Subset Construction** (each DFA state is a subset of NFA states; start and final states marked) | ✅ done |
 | 3 | **DFA Minimization**, done by hand two ways: **Table-Filling** and **Partition** method, with before/after tables and merged states highlighted | ✅ done |
 | 4 | **String simulation** module (`q0 --a--> q1 … Final State → String Accepted`), many strings, animation, full interface | ✅ done |
-| 5 | Full live testing, documentation, final polish | next |
+| 5 | **Input/output example**, **connection between theory and code**, full live testing, documentation | ✅ done |
+
+![Home](assets/home.png)
 
 ## Module 1: what it does
 
@@ -67,10 +69,36 @@ DFA minimization written by hand in two ways (no library), and the program check
 - **Test multiple strings:** one per line; the table shows the result and the path, and checks that the
   DFA before minimization gives the same answer. Symbols outside {a, b, c, d} are reported.
 
+![String simulation](assets/sim.png)
+
+## Module 5: what it does
+
+- **Input and Output tab:** the example in the format of the instructions
+  (`Regular Expression: …`, `Test String: …`), followed by the ε-NFA table, the DFA table, the minimized
+  DFA table, the step-by-step trace and `String Result: Accepted / Rejected` for the string being tested.
+- **Theory and Code tab:** a table linking every automata concept (Thompson's Construction, ε-closure,
+  subset construction, Table-Filling, Partition, merging, string acceptance, diagrams) to the function
+  that implements it and how, plus why these algorithms were chosen.
+- **Testing:** 91 automated tests (pytest + Streamlit AppTest), with Python's `re` used as an independent
+  check of the language, and a live browser test of every requirement (41 checks: error messages,
+  diagram colours, dashed ε-moves, every animation step, phone-width layout).
+
+## Screenshots
+
+| ε-NFA (Thompson) | DFA (Subset Construction) |
+| --- | --- |
+| ![ε-NFA](assets/nfa.png) | ![DFA](assets/dfa.png) |
+| **Table-Filling** | **Minimized DFA** |
+| ![Table-Filling](assets/min.png) | ![Minimized DFA](assets/min2.png) |
+| **Input and Output** | **Theory and Code** |
+| ![Input and Output](assets/io.png) | ![Theory and Code](assets/theory.png) |
+
 ## Project structure
 
 ```text
-app.py                  Streamlit interface
+app.py                  Streamlit interface: tabs ① ε-NFA, ② DFA, ③ Minimization,
+                        ④ String Simulation, ⑤ Input and Output, ⑥ Theory and Code
+assets/                 screenshots used in this README
 automata/
   regex.py              validation (position-based errors) and the recursive descent parser
   thompson.py           Thompson's Construction: syntax tree -> ε-NFA, with every step recorded
@@ -109,6 +137,8 @@ Then open <http://localhost:8501>. After pulling new code, stop the app with Ctr
 ```bash
 python -m pytest
 ```
+
+All 91 tests pass (also run by GitHub Actions on Python 3.11 and 3.13).
 
 ## License
 

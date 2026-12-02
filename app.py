@@ -11,8 +11,8 @@ import streamlit as st
 from automata.diagram import to_dot
 from automata.minimize import merge, ordered_states, partition_method, table_filling
 from automata.model import EMPTY, EPS
-from automata.simulate import accepts, check_word, run, trace
 from automata.regex import LANGUAGE, PROJECT_RE, NotProjectRegex, RegexError, parse_project, to_text
+from automata.simulate import accepts, check_word, run, trace
 from automata.subset import subset_construction
 from automata.thompson import thompson
 
@@ -96,8 +96,11 @@ def player(key, last, frame):
     st.fragment(panel, run_every=DELAY if ss[key]["play"] else None)(ss[key]["play"])
 
 
-def animate(machine, name, word):
-    """Animate `machine` reading `word`: the current state glows yellow, the arrow just used turns yellow."""
+def animate(machine, name, word, hide):
+    """Animate `machine` reading `word`: the current state glows yellow, the arrow just used turns yellow.
+
+    hide: states not drawn (the dead state), unless the run reaches them.
+    """
     path = run(machine, word)
     lines = trace(machine, word)
     st.markdown(f"#### Animation: {name} reading “{word or 'ε'}”")
@@ -162,10 +165,10 @@ hide = set() if show_dead else {EMPTY}
 st.caption("Diagram colours: 🟢 start state · 🔵 final state (double circle) · ⚪ normal state · "
            "dashed arrow = ε-move · 🟠 border = merged state")
 
-tab_nfa, tab_dfa, tab_min, tab_sim = st.tabs(["① RE → ε-NFA (Thompson's Construction)",
-                                              "② ε-NFA → DFA (Subset Construction)",
-                                              "③ DFA Minimization (Table-Filling and Partition)",
-                                              "④ String Simulation"])
+tab_nfa, tab_dfa, tab_min, tab_sim, tab_io, tab_theory = st.tabs([
+    "① RE → ε-NFA (Thompson's Construction)", "② ε-NFA → DFA (Subset Construction)",
+    "③ DFA Minimization (Table-Filling and Partition)", "④ String Simulation", "⑤ Input and Output",
+    "⑥ Theory and Code"])
 
 # ---------------------------------------------------------------- ① Thompson's construction
 with tab_nfa:
@@ -294,7 +297,7 @@ arrow for that symbol; the string is **accepted** if the DFA ends in a final sta
     if error := check_word(machine, word):
         st.error(plain(error))
     else:
-        animate(machine, choice, word)
+        animate(machine, choice, word, hide)
 
     st.markdown("#### Test multiple strings")
     raw = st.text_area("One string per line (write ε for the empty string); press Ctrl+Enter to apply",
@@ -315,3 +318,79 @@ arrow for that symbol; the string is **accepted** if the DFA ends in a final sta
                 test = "" if row["String"] == "ε" else row["String"]
                 st.markdown(f"**{row['String']}**")
                 st.code("\n".join(trace(small, test)), language=None)
+
+# ---------------------------------------------------------------- ⑤ input and output example
+with tab_io:
+    st.subheader("Input and Output Example")
+    st.markdown("The example in the format of the project instructions, for the test string entered in tab ④.")
+    st.markdown("**Example Input**")
+    st.code(f"Regular Expression: {PROJECT_RE}\nTest String: {word or 'ε'}", language=None)
+    st.markdown("**Example Output**")
+    with st.expander(f"NFA Transition Table ({len(nfa.states)} states, with ε-moves)"):
+        table(nfa.table())
+    st.markdown(f"**DFA Transition Table** ({len(dfa.states)} states)")
+    table(dfa.table())
+    st.markdown(f"**Minimized DFA Table** ({len(small.states)} states)")
+    table(small.table(), highlight={merged_name[g[0]] for g in merged_groups})
+    if error := check_word(small, word):
+        st.error(plain(f"String Result: Rejected. {error}"))
+    else:
+        st.code("\n".join(trace(small, word)), language=None)
+        (st.success if accepts(small, word) else st.error)(
+            f"String Result: {'Accepted' if accepts(small, word) else 'Rejected'}")
+
+# ---------------------------------------------------------------- ⑥ theory and code
+with tab_theory:
+    st.subheader("Connection Between Theory and Implementation")
+    st.markdown("Each automata concept from class and the function in the code that implements it "
+                "(all in the `automata/` folder, with comments that explain the logic).")
+    concepts = [
+        {"Automata concept": "Regular expression syntax check", "Code": "regex.validate()",
+         "How it is implemented": "Scans the expression symbol by symbol, keeps a stack of open parentheses and "
+                                  "checks where each operator stands; reports the exact position, like the "
+                                  "syntax analysis phase of a compiler."},
+        {"Automata concept": "Operator precedence (* > concatenation > +)", "Code": "regex.Parser",
+         "How it is implemented": "Recursive descent: union() calls concat(), which calls star(), which calls "
+                                  "atom(), so * binds tightest and + binds loosest."},
+        {"Automata concept": "Thompson's Construction (RE → ε-NFA)", "Code": "thompson.thompson()",
+         "How it is implemented": "build() works bottom-up on the syntax tree; every node returns a fragment "
+                                  "(start, final) made with the symbol, concatenation, union or star rule, "
+                                  "joined by ε-moves. Every step is recorded."},
+        {"Automata concept": "ε-closure", "Code": "subset.epsilon_closure()",
+         "How it is implemented": "Depth-first search with a stack that follows only ε-moves, starting from "
+                                  "the given states (which are included)."},
+        {"Automata concept": "move(T, x)", "Code": "subset.move()",
+         "How it is implemented": "Collects every state reachable from any state in T by one move on x."},
+        {"Automata concept": "DFA states are subsets of NFA states", "Code": "subset.subset_construction()",
+         "How it is implemented": "Each DFA state is a frozenset of NFA states used as a dictionary key, so the "
+                                  "same subset is never created twice; a queue processes new subsets until none "
+                                  "remain. The empty set becomes the dead state ∅."},
+        {"Automata concept": "Final DFA states", "Code": "subset.subset_construction()",
+         "How it is implemented": "A subset is final if it contains a final state of the NFA."},
+        {"Automata concept": "State equivalence: Table-Filling", "Code": "minimize.table_filling()",
+         "How it is implemented": "Round 0 marks (final, non-final) pairs; each later round marks a pair whose "
+                                  "moves lead to a pair marked earlier; unmarked pairs are equivalent."},
+        {"Automata concept": "State equivalence: Partition", "Code": "minimize.partition_method()",
+         "How it is implemented": "Starts with {non-final}, {final} and splits a group whenever its states go "
+                                  "to different groups on some symbol, until nothing splits."},
+        {"Automata concept": "Merging equivalent states", "Code": "minimize.merge()",
+         "How it is implemented": "One new state per group (E, G, I → EGI); its moves are taken from any member, "
+                                  "because all members agree."},
+        {"Automata concept": "String acceptance", "Code": "simulate.run() and simulate.trace()",
+         "How it is implemented": "Starts at the start state, follows the one arrow for each symbol, prints each "
+                                  "step, and accepts only if the last state is final."},
+        {"Automata concept": "State diagrams", "Code": "diagram.to_dot()",
+         "How it is implemented": "Writes Graphviz DOT: start state green, final states blue double circles, "
+                                  "normal states white, ε-moves dashed, merged states with an orange border."},
+    ]
+    # A Markdown table wraps long text, so every explanation can be read in full.
+    st.markdown("| Automata concept | Code | How it is implemented |\n| --- | --- | --- |\n" + "\n".join(
+        f"| {plain(r['Automata concept'])} | `{r['Code']}` | {r['How it is implemented']} |" for r in concepts))
+    st.markdown("""**Why these algorithms**
+* **Thompson's Construction** is systematic and always correct, and each operator adds at most two states,
+  so the NFA grows only linearly with the expression.
+* **Subset Construction** is the standard way to remove nondeterminism and ε-moves: one DFA state for each
+  reachable set of NFA states.
+* **Table-Filling** and the **Partition method** are both written by hand, easy to check on paper, and show the
+  before and after evidence clearly. The Partition method is the idea behind Hopcroft's O(n log n) algorithm.
+  Running both and checking that they agree makes the result more trustworthy.""")
