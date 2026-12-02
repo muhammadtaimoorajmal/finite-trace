@@ -32,9 +32,9 @@ def accepts(dfa, word):
 def trace(dfa, word):
     """Each transition step and the result, in the format of the project instructions."""
     path = run(dfa, word)
-    lines = [f"{path[i]} --{symbol}--> {path[i + 1]}" for i, symbol in enumerate(word)]
+    lines = [f"{path[i]} --{symbol}--> {path[i + 1]}" for i, symbol in enumerate(word)]  # one line per symbol
     last = path[-1]
-    if last in dfa.finals:
+    if last in dfa.finals:  # the acceptance condition: the DFA stops in a final state
         lines.append(f"{last} is Final State → String Accepted")
     else:
         lines.append(f"{last} is not a Final State → String Rejected")

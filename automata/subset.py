@@ -16,10 +16,10 @@ from .model import EMPTY, Automaton, set_name
 
 def epsilon_closure(nfa, states):
     """All states reachable from `states` by ε-moves only (depth-first search with a stack)."""
-    closure, stack = set(states), list(states)
+    closure, stack = set(states), list(states)  # every state is in its own ε-closure
     while stack:
-        for q in nfa.next(stack.pop(), "ε"):
-            if q not in closure:
+        for q in nfa.next(stack.pop(), "ε"):       # follow ε-moves only, never symbol moves
+            if q not in closure:                    # visit each state once (handles ε-loops of a star)
                 closure.add(q)
                 stack.append(q)
     return frozenset(closure)
@@ -48,15 +48,16 @@ def subset_construction(nfa):
     steps = []
 
     while queue:
-        current = queue.pop(0)
+        current = queue.pop(0)  # first in, first out, so states are named in order of discovery
         for symbol in nfa.alphabet:
-            moved = move(nfa, current, symbol)
-            target = epsilon_closure(nfa, moved)
-            new = target not in names
+            moved = move(nfa, current, symbol)          # where the NFA can go on this symbol...
+            target = epsilon_closure(nfa, moved)        # ...plus everything reachable by ε afterwards
+            new = target not in names                   # a frozenset key: the same subset is never made twice
             if new:
+                # Name it with the next letter; the empty set is the dead state ∅.
                 names[target] = letter(sum(1 for s in names if s)) if target else EMPTY
                 queue.append(target)
-            dfa.add(names[current], symbol, names[target])
+            dfa.add(names[current], symbol, names[target])  # exactly one move per symbol: deterministic
             steps.append({"DFA state": names[current], "Symbol": symbol,
                           "move(T, x)": nfa.show(moved), "ε-closure(move)": nfa.show(target),
                           "Result": names[target] + ("  (new)" if new else "")})

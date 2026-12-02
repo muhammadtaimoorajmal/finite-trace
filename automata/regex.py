@@ -43,6 +43,7 @@ def validate(text):
         raise RegexError("Please enter a regular expression.")
     open_parens = []          # positions of '(' that are not closed yet
     prev, prev_pos = None, 0  # the previous token and its position
+    # One pass from left to right: like a compiler's syntax check, each token is judged by the one before it.
     for ch, pos in tokenize(text):
         if ch == "(":
             open_parens.append(pos)
@@ -64,7 +65,7 @@ def validate(text):
         prev, prev_pos = ch, pos
     if prev == "+":
         raise RegexError(f"'+' at position {prev_pos} has no right operand.")
-    if open_parens:
+    if open_parens:  # the input ended while a '(' was still open
         raise RegexError(f"Missing closing parenthesis at position {len(text.rstrip())} "
                          f"(the '(' at position {open_parens[-1]} is never closed).")
 
@@ -98,6 +99,7 @@ class Parser:
 
     def concat(self):
         node = self.star()
+        # There is no concatenation symbol: anything that is not '+', ')' or the end continues it.
         while self.peek() not in (None, "+", ")"):
             node = ("concat", node, self.star())
         return node

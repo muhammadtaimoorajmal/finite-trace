@@ -36,16 +36,16 @@ def table_filling(dfa):
     def pair(p, q):  # one fixed order for every pair: (later state, earlier state)
         return (p, q) if index[p] > index[q] else (q, p)
 
-    pairs = [(p, q) for i, p in enumerate(states) for q in states[:i]]
+    pairs = [(p, q) for i, p in enumerate(states) for q in states[:i]]  # the lower triangle of the table
     marked = {}
-    for p, q in pairs:  # round 0
+    for p, q in pairs:  # round 0: the empty string tells a final and a non-final state apart
         if (p in dfa.finals) != (q in dfa.finals):
             marked[(p, q)] = (0, "one is final, the other is not")
 
     rnd = 0
     while True:
         rnd += 1
-        new = {}
+        new = {}  # marks of this round are kept apart so they are only used from the next round on
         for p, q in pairs:
             if (p, q) in marked:
                 continue
@@ -55,7 +55,7 @@ def table_filling(dfa):
                     new[(p, q)] = (rnd, f"on '{x}' it goes to ({pair(p2, q2)[1]}, {pair(p2, q2)[0]}), "
                                         f"marked in round {marked[pair(p2, q2)][0]}")
                     break
-        if not new:
+        if not new:  # a round with no new mark: the table is complete
             break
         marked.update(new)
 
@@ -72,6 +72,7 @@ def table_filling(dfa):
 def partition_method(dfa):
     """Return (groups, rounds). rounds[k] = {"groups": [...], "rows": [...]} for P0, P1, ..."""
     states = ordered_states(dfa)
+    # P0: two groups, non-final and final (an empty group is dropped).
     groups = [g for g in ([s for s in states if s not in dfa.finals], [s for s in states if s in dfa.finals]) if g]
     rounds = []
     while True:
@@ -93,6 +94,7 @@ def partition_method(dfa):
 
 def merge(dfa, groups):
     """Build the minimized DFA: one state per group, named by joining its members (E, G, I -> EGI)."""
+    # Every old state is mapped to the name of its group; equivalent states get the same name.
     name = {s: "".join(g) if len(g) > 1 else g[0] for g in groups for s in g}
     states = [name[g[0]] for g in groups]
     small = Automaton(states, dfa.alphabet, name[dfa.start], {name[s] for s in dfa.finals})

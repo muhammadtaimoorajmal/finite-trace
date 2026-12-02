@@ -103,3 +103,7 @@ def test_theory_and_code_tab_lists_every_concept():
     for concept in ["Thompson's Construction", "ε-closure", "subsets of NFA states", "Table-Filling", "Partition",
                     "Merging", "String acceptance", "State diagrams"]:
         assert concept in concepts
+    background = next(m.value for m in at.markdown if "5-tuple" in m.value)
+    for term in ["Regular expression (RE)", "ε-NFA", "DFA", "ε-closure(T)", "Equivalent states", "State explosion",
+                 "up to 2^36 subsets", "10 DFA states", "10 → 8 states"]:
+        assert term in background

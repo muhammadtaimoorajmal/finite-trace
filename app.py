@@ -341,6 +341,23 @@ with tab_io:
 
 # ---------------------------------------------------------------- ⑥ theory and code
 with tab_theory:
+    st.subheader("Theoretical Background")
+    st.markdown(f"""* **Regular expression (RE):** a formula for a language built from symbols, ε, union (`+`),
+  concatenation (side by side) and Kleene star (`*`). Project 29 describes the language {plain(LANGUAGE)}.
+* **ε-NFA:** a 5-tuple (Q, Σ, δ, q0, F) where δ(q, x) is a *set* of states and ε-moves change state without
+  reading a symbol. A string is accepted if *some* path ends in a final state.
+* **DFA:** a 5-tuple (Q, Σ, δ, q0, F) where δ(q, x) is *exactly one* state and there are no ε-moves.
+* **ε-closure(T):** all states reachable from the states in T using ε-moves only.
+* **Equivalent states:** p and q are equivalent if every string leads both to a final state or both to a
+  non-final state. Merging them does not change the language.
+* **Kleene's theorem:** RE, NFA and DFA describe exactly the same languages (the regular languages), so every
+  stage of this program keeps the language {plain(LANGUAGE)} unchanged; the tests check this on every string
+  up to length 7.
+
+**State explosion:** a DFA built from an NFA with n states can have up to 2ⁿ states. Here the ε-NFA has
+{len(nfa.states)} states, so up to 2^{len(nfa.states)} subsets are possible, but Subset Construction only
+creates the subsets that can actually be reached: {len(dfa.states)} DFA states. Minimization then removes the
+redundancy that remains: {len(dfa.states)} → {len(small.states)} states.""")
     st.subheader("Connection Between Theory and Implementation")
     st.markdown("Each automata concept from class and the function in the code that implements it "
                 "(all in the `automata/` folder, with comments that explain the logic).")
