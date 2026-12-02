@@ -3,15 +3,20 @@
 Run with:  python -m streamlit run app.py
 All algorithms are in the automata/ folder; this file only shows the results.
 """
+import time
+
 import pandas as pd
 import streamlit as st
 
 from automata.diagram import to_dot
 from automata.minimize import merge, ordered_states, partition_method, table_filling
 from automata.model import EMPTY, EPS
+from automata.simulate import accepts, check_word, run, trace
 from automata.regex import LANGUAGE, PROJECT_RE, NotProjectRegex, RegexError, parse_project, to_text
 from automata.subset import subset_construction
 from automata.thompson import thompson
+
+DELAY = 1.2  # seconds per animation step
 
 st.set_page_config(page_title="FiniteTrace · Project 29", page_icon="🔁", layout="wide")
 st.markdown("""
@@ -20,6 +25,9 @@ st.markdown("""
        background:linear-gradient(135deg,#0e7490 0%,#1e293b 60%); border:1px solid #155e75;}
 .hero h1 {margin:0; font-size:2rem;} .hero p {margin:.3rem 0 0; color:#cbd5e1;}
 .re {font-family:monospace; font-size:1.15rem; color:#facc15;}
+.tape span {display:inline-block; min-width:2.2rem; padding:.45rem .6rem; margin:2px; text-align:center;
+            border-radius:8px; background:#1e293b; border:1px solid #334155; font-family:monospace; font-size:1.1rem;}
+.tape .done {color:#64748b;} .tape .now {background:#facc15; color:#0f172a; font-weight:700;}
 </style>""", unsafe_allow_html=True)
 
 st.markdown(f"""<div class="hero"><h1>🔁 FiniteTrace</h1>
@@ -45,6 +53,70 @@ def table(rows, where=st, wide=None, highlight=()):
         shade = "background-color: #fde68a; color: #0f172a"
         data = data.style.apply(lambda r: [shade if r.iloc[0].lstrip("→* ") in highlight else ""] * len(r), axis=1)
     where.dataframe(data, hide_index=True, width="stretch", height=35 * (len(rows) + 1) + 3, column_config=config)
+
+
+def player(key, last, frame):
+    """Reset / Back / Play / Next buttons; frame(i) draws step i (0 .. last).
+
+    While playing, Streamlit re-runs only this part of the page every DELAY seconds.
+    """
+    ss = st.session_state
+    if key not in ss:
+        ss[key] = {"pos": 0, "play": False, "t": 0.0}
+
+    def go(pos=None, play=None):
+        s = ss[key]
+        if pos is not None:
+            s["pos"] = max(0, min(last, pos))
+        if play is not None:
+            s["play"] = play
+        s["t"] = time.monotonic()
+
+    def panel(timed):
+        s = ss[key]
+        if s["play"] != timed:
+            st.rerun()  # Play/Pause was pressed: rebuild this part with or without the timer
+        if timed and time.monotonic() - s["t"] >= DELAY * 0.9:
+            go(pos=s["pos"] + 1)  # the timer fired: next step
+        if s["play"] and s["pos"] >= last:
+            go(play=False)  # reached the end: stop
+            st.rerun()
+        pos = s["pos"]
+        b = st.columns(4)
+        b[0].button("⏮ Reset", key=key + "r", on_click=go, kwargs={"pos": 0, "play": False}, width="stretch")
+        b[1].button("◀ Back", key=key + "b", on_click=go, kwargs={"pos": pos - 1, "play": False}, width="stretch")
+        if s["play"]:
+            b[2].button("⏸ Pause", key=key + "p", on_click=go, kwargs={"play": False}, width="stretch")
+        else:
+            b[2].button("▶ Play", key=key + "p", on_click=go, type="primary", width="stretch",
+                        kwargs={"pos": 0 if pos >= last else pos, "play": True})
+        b[3].button("Next ▶", key=key + "n", on_click=go, kwargs={"pos": pos + 1, "play": False}, width="stretch")
+        frame(pos)
+
+    st.fragment(panel, run_every=DELAY if ss[key]["play"] else None)(ss[key]["play"])
+
+
+def animate(machine, name, word):
+    """Animate `machine` reading `word`: the current state glows yellow, the arrow just used turns yellow."""
+    path = run(machine, word)
+    lines = trace(machine, word)
+    st.markdown(f"#### Animation: {name} reading “{word or 'ε'}”")
+
+    def frame(i):
+        tape = "".join(f'<span class="{"done" if j < i else "now" if j == i else ""}">{ch}</span>'
+                       for j, ch in enumerate(word)) or "<span>ε</span>"
+        st.markdown(f'<div class="tape">{tape}</div>', unsafe_allow_html=True)
+        st.caption(f"Step {i} of {len(word)}" + (" · finished" if i == len(word) else " · yellow box = next symbol"))
+        moves = {(path[j], x, path[j + 1]) for j, x in enumerate(word[:i])}  # every move taken so far
+        used = {(path[i - 1], word[i - 1], path[i])} if i else set()        # the move just taken
+        st.graphviz_chart(to_dot(machine, {path[i]}, used, hide, moves), width="content")
+        log, verdict = st.columns([3, 2])
+        steps_so_far = lines[:i] + (lines[-1:] if i == len(word) else [])
+        log.code("\n".join(steps_so_far) or f"Start: {machine.start}", language=None)
+        if i == len(word):
+            (verdict.success if accepts(machine, word) else verdict.error)(lines[-1])
+
+    player(f"{name}:{word}", len(word), frame)
 
 
 def use(expression):
@@ -90,8 +162,10 @@ hide = set() if show_dead else {EMPTY}
 st.caption("Diagram colours: 🟢 start state · 🔵 final state (double circle) · ⚪ normal state · "
            "dashed arrow = ε-move · 🟠 border = merged state")
 
-tab_nfa, tab_dfa, tab_min = st.tabs(["① RE → ε-NFA (Thompson's Construction)", "② ε-NFA → DFA (Subset Construction)",
-                                     "③ DFA Minimization (Table-Filling and Partition)"])
+tab_nfa, tab_dfa, tab_min, tab_sim = st.tabs(["① RE → ε-NFA (Thompson's Construction)",
+                                              "② ε-NFA → DFA (Subset Construction)",
+                                              "③ DFA Minimization (Table-Filling and Partition)",
+                                              "④ String Simulation"])
 
 # ---------------------------------------------------------------- ① Thompson's construction
 with tab_nfa:
@@ -202,3 +276,42 @@ group that go to **different groups** are split apart. **Stop** when no group sp
     st.markdown(f"**Minimized DFA state diagram:** {len(small.states)} states" +
                 ("" if show_dead else " (the dead state ∅ is not drawn; every missing move goes to ∅)"))
     st.graphviz_chart(to_dot(small, hide=hide, merged={merged_name[g[0]] for g in merged_groups}), width="content")
+
+# ---------------------------------------------------------------- ④ string simulation
+with tab_sim:
+    st.subheader("String Simulation")
+    st.markdown("""Enter a string to test it on the DFA. The DFA reads it **one symbol at a time**, following the single
+arrow for that symbol; the string is **accepted** if the DFA ends in a final state. Each step is shown as
+`state --symbol--> next state`.""")
+    with st.form("string_form", border=False):
+        box, button = st.columns([5, 1], vertical_alignment="bottom")
+        word = box.text_input("Test string (letters a, b, c, d; leave empty or type ε for the empty string)",
+                              "bbd").strip()
+        button.form_submit_button("Run ▶", type="primary", width="stretch")
+    word = "" if word == "ε" else word
+    choice = st.radio("Run it on", ["Minimized DFA", "DFA (before minimization)"], horizontal=True)
+    machine = small if choice == "Minimized DFA" else dfa
+    if error := check_word(machine, word):
+        st.error(plain(error))
+    else:
+        animate(machine, choice, word)
+
+    st.markdown("#### Test multiple strings")
+    raw = st.text_area("One string per line (write ε for the empty string); press Ctrl+Enter to apply",
+                       "cc\nbcc\nbbbbcc\nad\nbbd\nbd\nbbbd\nabb\nε", height=220)
+    results = []
+    for line in filter(str.strip, raw.splitlines()):
+        test = "" if line.strip() == "ε" else line.strip()
+        if error := check_word(small, test):
+            st.error(plain(error))
+            continue
+        results.append({"String": test or "ε", "Result": "✅ Accepted" if accepts(small, test) else "❌ Rejected",
+                        "Path in the minimized DFA": " → ".join(run(small, test)),
+                        "DFA agrees": "yes" if accepts(dfa, test) == accepts(small, test) else "NO"})
+    if results:
+        table(results, wide="Path in the minimized DFA")
+        with st.expander("Show every step for each string (minimized DFA)"):
+            for row in results:
+                test = "" if row["String"] == "ε" else row["String"]
+                st.markdown(f"**{row['String']}**")
+                st.code("\n".join(trace(small, test)), language=None)

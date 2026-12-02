@@ -14,7 +14,7 @@ def test_project_expression_builds_the_thompson_nfa():
     assert not at.exception
     assert "Project 29 regular expression accepted" in at.success[0].value
     assert [m.value for m in at.metric] == ["{a, b, c, d}", "36", "10", "8"]
-    assert len(at.tabs) == 5  # three main tabs + the two minimization methods
+    assert len(at.tabs) == 6  # four main tabs + the two minimization methods
     assert any("26 fragments" in m.value for m in at.markdown)
 
 
@@ -48,3 +48,41 @@ def test_minimization_tab():
                and "from 10 to 8 states" in s.value for s in at.success)
     assert any("Unmarked (equivalent) pairs: (E, G), (E, I), (G, I)" in i.value for i in at.info)
     assert any(m.value.startswith("**P2:**") for m in at.markdown)
+
+
+def run_string(at, word):
+    at.text_input[1].set_value(word)
+    next(b for b in at.button if b.label == "Run ▶").click().run()
+    return at
+
+
+def test_string_simulation_steps_and_result():
+    at = run_string(app(), "bbd")
+    assert any("Minimized DFA reading “bbd”" in m.value for m in at.markdown)
+    for _ in range(3):
+        next(b for b in at.button if b.key == "Minimized DFA:bbdn").click().run()
+    assert any("Step 3 of 3" in c.value for c in at.caption)
+    assert any(s.value == "EGI is Final State → String Accepted" for s in at.success)
+    steps = ["A --b--> C", "C --b--> F", "F --d--> EGI", "EGI is Final State → String Accepted"]
+    assert any(c.value == "\n".join(steps) for c in at.code)
+
+
+def test_string_simulation_on_the_dfa_before_minimization_and_bad_input():
+    at = app()
+    at.radio[0].set_value("DFA (before minimization)").run()
+    at = run_string(at, "bbbd")
+    for _ in range(4):
+        next(b for b in at.button if b.key == "DFA (before minimization):bbbdn").click().run()
+    assert any(e.value == "∅ is not a Final State → String Rejected" for e in at.error)
+    at = run_string(at, "abx")
+    assert any("'x'" in e.value for e in at.error) and not at.exception
+
+
+def test_multiple_strings_table():
+    at = app()
+    at.text_area[0].set_value("\n".join(["cc", "bd", "ε", "abx"])).run()
+    assert any("'x'" in e.value for e in at.error)
+    data = at.dataframe[-1].value
+    assert list(data["String"]) == ["cc", "bd", "ε"]
+    assert list(data["Result"]) == ["✅ Accepted", "❌ Rejected", "❌ Rejected"]
+    assert list(data["DFA agrees"]) == ["yes", "yes", "yes"]

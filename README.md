@@ -21,8 +21,8 @@ is declined with a warning, and a malformed one gets a position-based syntax err
 | 1 | RE validation with position-based errors, parser, **Thompson's Construction** (all intermediate steps, ε-NFA transition table, diagram) | ✅ done |
 | 2 | ε-closure and **Subset Construction** (each DFA state is a subset of NFA states; start and final states marked) | ✅ done |
 | 3 | **DFA Minimization**, done by hand two ways: **Table-Filling** and **Partition** method, with before/after tables and merged states highlighted | ✅ done |
-| 4 | **String simulation** module (`q0 --a--> q1 … Final State → String Accepted`), many strings, animation, full interface | next |
-| 5 | Full live testing, documentation, final polish | |
+| 4 | **String simulation** module (`q0 --a--> q1 … Final State → String Accepted`), many strings, animation, full interface | ✅ done |
+| 5 | Full live testing, documentation, final polish | next |
 
 ## Module 1: what it does
 
@@ -57,6 +57,16 @@ DFA minimization written by hand in two ways (no library), and the program check
   The app shows the distinguishability table, every round with reasons, the partitions, before/after tables
   with the merged states highlighted, and the minimized diagram (merged state with an orange border).
 
+## Module 4: what it does
+
+- **String simulation module:** enter a string and test it on the minimized DFA (or the DFA before
+  minimization). Every step is shown in the format of the instructions, for example for `bbd`:
+  `A --b--> C`, `C --b--> F`, `F --d--> EGI`, `EGI is Final State → String Accepted`.
+- **Animation** with Reset, Back, Play/Pause and Next: the current state glows yellow, the arrow just
+  used turns yellow, and an input tape shows the next symbol.
+- **Test multiple strings:** one per line; the table shows the result and the path, and checks that the
+  DFA before minimization gives the same answer. Symbols outside {a, b, c, d} are reported.
+
 ## Project structure
 
 ```text
@@ -66,6 +76,7 @@ automata/
   thompson.py           Thompson's Construction: syntax tree -> ε-NFA, with every step recorded
   subset.py             ε-closure, move and Subset Construction: ε-NFA -> DFA
   minimize.py           DFA minimization: Table-Filling method and Partition method, and merging
+  simulate.py           string simulation: runs a string on a DFA and prints every step
   model.py              the Automaton class used by every machine
   diagram.py            automatic Graphviz state diagrams
 tests/
@@ -73,6 +84,7 @@ tests/
   test_thompson.py      NFA structure, and the language checked against Python's re
   test_subset.py        ε-closure, the DFA states and subsets, and the DFA language
   test_minimize.py      both minimization methods, against the report, and minimality
+  test_simulate.py      the step-by-step traces and the accepted language
   test_app.py           the interface (Streamlit AppTest)
 ```
 
