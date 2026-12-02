@@ -3,9 +3,11 @@
 Run with:  python -m streamlit run app.py
 All algorithms are in the automata/ folder; this file only shows the results.
 """
+import pandas as pd
 import streamlit as st
 
 from automata.diagram import to_dot
+from automata.minimize import merge, ordered_states, partition_method, table_filling
 from automata.model import EMPTY, EPS
 from automata.regex import LANGUAGE, PROJECT_RE, NotProjectRegex, RegexError, parse_project, to_text
 from automata.subset import subset_construction
@@ -32,10 +34,17 @@ def plain(text):
     return text.replace("\\", "\\\\").replace("*", r"\*")
 
 
-def table(rows, where=st, wide=None):
-    """Show a list of dicts as a table tall enough for every row; `wide` names a column to make large."""
+def table(rows, where=st, wide=None, highlight=()):
+    """Show a list of dicts as a table tall enough for every row.
+
+    wide: a column to make large.  highlight: states whose rows are shaded (merged states).
+    """
     config = {wide: st.column_config.TextColumn(width="large")} if wide else None
-    where.dataframe(rows, hide_index=True, width="stretch", height=35 * (len(rows) + 1) + 3, column_config=config)
+    data = pd.DataFrame(rows)
+    if highlight:
+        shade = "background-color: #fde68a; color: #0f172a"
+        data = data.style.apply(lambda r: [shade if r.iloc[0].lstrip("→* ") in highlight else ""] * len(r), axis=1)
+    where.dataframe(data, hide_index=True, width="stretch", height=35 * (len(rows) + 1) + 3, column_config=config)
 
 
 def use(expression):
@@ -61,6 +70,11 @@ except NotProjectRegex as error:
 
 nfa, steps = thompson(tree)
 dfa, subsets, subset_steps = subset_construction(nfa)
+groups, marked = table_filling(dfa)
+groups_p, rounds = partition_method(dfa)
+small, merged_name = merge(dfa, groups)
+merged_groups = [g for g in groups if len(g) > 1]
+merged_old = {s for g in merged_groups for s in g}
 eps_moves = sum(len(t) for (_, x), t in nfa.delta.items() if x == EPS)
 moves = sum(len(t) for t in nfa.delta.values())
 st.success(plain(f"Project 29 regular expression accepted, read as: {to_text(tree)}"))
@@ -68,14 +82,16 @@ c = st.columns(4)
 c[0].metric("Alphabet Σ", "{" + ", ".join(nfa.alphabet) + "}")
 c[1].metric("ε-NFA states", len(nfa.states), help=f"{moves} transitions, of which {eps_moves} are ε-moves")
 c[2].metric("DFA states", len(dfa.states), help="including the dead state ∅")
-c[3].metric("Final DFA states", len(dfa.finals))
+c[3].metric("Minimized DFA states", len(small.states), delta=f"-{len(dfa.states) - len(small.states)}",
+            delta_color="inverse", help="including the dead state ∅")
 show_dead = st.toggle("Draw the dead state ∅ in the DFA diagrams", False,
                       help="Every move that is not drawn goes to the dead state ∅.")
 hide = set() if show_dead else {EMPTY}
 st.caption("Diagram colours: 🟢 start state · 🔵 final state (double circle) · ⚪ normal state · "
-           "dashed arrow = ε-move")
+           "dashed arrow = ε-move · 🟠 border = merged state")
 
-tab_nfa, tab_dfa = st.tabs(["① RE → ε-NFA (Thompson's Construction)", "② ε-NFA → DFA (Subset Construction)"])
+tab_nfa, tab_dfa, tab_min = st.tabs(["① RE → ε-NFA (Thompson's Construction)", "② ε-NFA → DFA (Subset Construction)",
+                                     "③ DFA Minimization (Table-Filling and Partition)"])
 
 # ---------------------------------------------------------------- ① Thompson's construction
 with tab_nfa:
@@ -127,3 +143,62 @@ with tab_dfa:
     st.markdown(f"**DFA state diagram:** {len(dfa.states)} states" +
                 ("" if show_dead else " (the dead state ∅ is not drawn; every missing move goes to ∅)"))
     st.graphviz_chart(to_dot(dfa, hide=hide), width="content")
+
+# ---------------------------------------------------------------- ③ minimization
+with tab_min:
+    st.subheader("DFA Minimization, done by hand in two ways")
+    st.markdown("""Two states are **equivalent** if, for every input string, both end in a final state or both do not.
+Equivalent states can be **merged** into one state. No library is used: both methods are written in
+`automata/minimize.py`.""")
+    order = ordered_states(dfa)
+    tf, pm = st.tabs(["Table-Filling Method", "Partition Method"])
+
+    with tf:
+        st.markdown("""**Round 0:** mark every pair where one state is final and the other is not.
+**Round k:** mark a pair if some symbol sends it to a pair marked in an earlier round.
+**Stop** when a round marks nothing new: every unmarked pair (≡) is equivalent.""")
+        grid = []
+        for i, p in enumerate(order[1:], start=1):
+            row = {"": p}
+            for j, q in enumerate(order[:-1]):
+                row[q] = "" if j >= i else (f"X{marked[(p, q)][0]}" if (p, q) in marked else "≡")
+            grid.append(row)
+        st.markdown("**Distinguishability table** (Xk = marked in round k, ≡ = never marked, so equivalent)")
+        table(grid)
+        last = max(r for r, _ in marked.values())
+        for rnd in range(last + 1):
+            pairs = sorted((pq for pq, (r, _) in marked.items() if r == rnd), key=lambda pq: (order.index(pq[1]), order.index(pq[0])))
+            with st.expander(f"Round {rnd}: {len(pairs)} pairs marked"):
+                table([{"Pair": f"({q}, {p})", "Reason": marked[(p, q)][1]} for p, q in pairs], wide="Reason")
+        same = [f"({q}, {p})" for i, p in enumerate(order) for q in order[:i] if (p, q) not in marked]
+        st.info(f"Round {last + 1}: no new pair can be marked, so the algorithm stops.  "
+                f"Unmarked (equivalent) pairs: {', '.join(same)}.")
+
+    with pm:
+        st.markdown("""**P0:** split the states into two groups: non-final and final.
+**Each round:** for every state, write the group its next state belongs to on each symbol. States in the same
+group that go to **different groups** are split apart. **Stop** when no group splits.""")
+        for k, rnd in enumerate(rounds):
+            names = "   ".join(f"G{i + 1} = {{{', '.join(g)}}}" for i, g in enumerate(rnd["groups"]))
+            st.markdown(f"**P{k}:** {names}")
+            with st.expander(f"Where each state goes in P{k} (group of the next state on each symbol)"):
+                table(rnd["rows"])
+        st.info(f"P{len(rounds)} would be the same as P{len(rounds) - 1}: no group splits, so the algorithm stops.")
+
+    same_groups = sorted(map(sorted, groups)) == sorted(map(sorted, groups_p))
+    merged_text = "; ".join(f"{', '.join(g)} → {merged_name[g[0]]}" for g in merged_groups) or "none"
+    (st.success if same_groups else st.error)(
+        f"Both methods give the same groups: {same_groups}.  Merged: {merged_text}.  "
+        f"The DFA goes from {len(dfa.states)} to {len(small.states)} states.")
+
+    before, after = st.columns(2)
+    before.markdown("**Before minimization** (merged states highlighted)")
+    table(dfa.table(), before, highlight=merged_old)
+    after.markdown("**After minimization**")
+    table(small.table(), after, highlight={merged_name[g[0]] for g in merged_groups})
+    table([{"Old states": ", ".join(g), "New state": merged_name[g[0]],
+            "Reason": "equivalent: no string can tell them apart (never marked, same group in every round)"
+            if len(g) > 1 else "distinguishable from every other state"} for g in groups], wide="Reason")
+    st.markdown(f"**Minimized DFA state diagram:** {len(small.states)} states" +
+                ("" if show_dead else " (the dead state ∅ is not drawn; every missing move goes to ∅)"))
+    st.graphviz_chart(to_dot(small, hide=hide, merged={merged_name[g[0]] for g in merged_groups}), width="content")

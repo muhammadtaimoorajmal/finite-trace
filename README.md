@@ -20,8 +20,8 @@ is declined with a warning, and a malformed one gets a position-based syntax err
 | --- | --- | --- |
 | 1 | RE validation with position-based errors, parser, **Thompson's Construction** (all intermediate steps, ε-NFA transition table, diagram) | ✅ done |
 | 2 | ε-closure and **Subset Construction** (each DFA state is a subset of NFA states; start and final states marked) | ✅ done |
-| 3 | **DFA Minimization**, done by hand two ways: **Table-Filling** and **Partition** method, with before/after tables and merged states highlighted | next |
-| 4 | **String simulation** module (`q0 --a--> q1 … Final State → String Accepted`), many strings, animation, full interface | |
+| 3 | **DFA Minimization**, done by hand two ways: **Table-Filling** and **Partition** method, with before/after tables and merged states highlighted | ✅ done |
+| 4 | **String simulation** module (`q0 --a--> q1 … Final State → String Accepted`), many strings, animation, full interface | next |
 | 5 | Full live testing, documentation, final polish | |
 
 ## Module 1: what it does
@@ -44,6 +44,19 @@ is declined with a warning, and a malformed one gets a position-based syntax err
 - The app shows the start-state computation, every move / ε-closure step, each DFA state as a subset of
   NFA states, the DFA transition table and the DFA diagram (the dead state ∅ can be shown with a switch).
 
+## Module 3: what it does
+
+DFA minimization written by hand in two ways (no library), and the program checks that both agree:
+
+- **Table-Filling method:** round 0 marks every (final, non-final) pair; each later round marks a pair
+  whose moves lead to a pair marked earlier; unmarked pairs are equivalent. For Project 29: rounds 0, 1, 2,
+  and the unmarked pairs are (E, G), (E, I), (G, I).
+- **Partition method:** P0 = {non-final}, {final}; each round splits a group whose states go to different
+  groups. For Project 29: P0, P1, P2, then no group splits.
+- **Result:** E, G, I merge into **EGI**; the DFA goes from **10 to 8 states** (A, B, C, D, EGI, F, H, ∅).
+  The app shows the distinguishability table, every round with reasons, the partitions, before/after tables
+  with the merged states highlighted, and the minimized diagram (merged state with an orange border).
+
 ## Project structure
 
 ```text
@@ -52,12 +65,14 @@ automata/
   regex.py              validation (position-based errors) and the recursive descent parser
   thompson.py           Thompson's Construction: syntax tree -> ε-NFA, with every step recorded
   subset.py             ε-closure, move and Subset Construction: ε-NFA -> DFA
+  minimize.py           DFA minimization: Table-Filling method and Partition method, and merging
   model.py              the Automaton class used by every machine
   diagram.py            automatic Graphviz state diagrams
 tests/
   test_regex.py         validation messages and operator precedence
   test_thompson.py      NFA structure, and the language checked against Python's re
   test_subset.py        ε-closure, the DFA states and subsets, and the DFA language
+  test_minimize.py      both minimization methods, against the report, and minimality
   test_app.py           the interface (Streamlit AppTest)
 ```
 

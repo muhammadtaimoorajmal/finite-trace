@@ -13,8 +13,8 @@ def test_project_expression_builds_the_thompson_nfa():
     at = app()
     assert not at.exception
     assert "Project 29 regular expression accepted" in at.success[0].value
-    assert [m.value for m in at.metric] == ["{a, b, c, d}", "36", "10", "3"]
-    assert len(at.tabs) == 2
+    assert [m.value for m in at.metric] == ["{a, b, c, d}", "36", "10", "8"]
+    assert len(at.tabs) == 5  # three main tabs + the two minimization methods
     assert any("26 fragments" in m.value for m in at.markdown)
 
 
@@ -40,3 +40,11 @@ def test_subset_construction_tab():
     assert any("Final states: E, G, I" in s.value for s in at.success)
     at.toggle[0].set_value(True).run()
     assert not at.exception
+
+
+def test_minimization_tab():
+    at = app()
+    assert any("Both methods give the same groups: True" in s.value and "E, G, I → EGI" in s.value
+               and "from 10 to 8 states" in s.value for s in at.success)
+    assert any("Unmarked (equivalent) pairs: (E, G), (E, I), (G, I)" in i.value for i in at.info)
+    assert any(m.value.startswith("**P2:**") for m in at.markdown)

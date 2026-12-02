@@ -5,19 +5,21 @@ Visual cues from the project instructions:
     final states -> blue double circles
     other states -> white
     ε-moves      -> dashed arrows
+Merged states (after minimization) have a thick orange border.
 During an animation the current states glow yellow and the arrows just used turn yellow.
 """
 from .model import EPS
 
-GREEN, BLUE, WHITE, YELLOW, LINE = "#22c55e", "#60a5fa", "#ffffff", "#facc15", "#94a3b8"
+GREEN, BLUE, WHITE, YELLOW, ORANGE, LINE = "#22c55e", "#60a5fa", "#ffffff", "#facc15", "#f97316", "#94a3b8"
 
 
-def to_dot(machine, active=(), used=(), hide=(), path=()):
+def to_dot(machine, active=(), used=(), hide=(), path=(), merged=()):
     """Return DOT text for `machine`.
 
     active: states to highlight.   used: (src, symbol, dst) moves to highlight.
     hide:   states not drawn (the dead state; every missing arrow goes there).
     path:   moves taken so far; a hidden state reached by a run is drawn with these moves.
+    merged: states made by merging equivalent states (drawn with a thick orange border).
     """
     out = [
         "digraph {",
@@ -36,6 +38,8 @@ def to_dot(machine, active=(), used=(), hide=(), path=()):
             attrs += ["shape=doublecircle", f'fillcolor="{BLUE}"']
         if s == machine.start:
             attrs.append(f'fillcolor="{GREEN}"')
+        if s in merged:
+            attrs += [f'color="{ORANGE}"', "penwidth=4"]
         if s in active:
             attrs += [f'fillcolor="{YELLOW}"', 'color="#fde047"', "penwidth=4"]
         out.append(f'  "{s}" [{", ".join(attrs)}];')
