@@ -1,9 +1,39 @@
 # FiniteTrace: Project 29
 
+[![tests](https://github.com/muhammadtaimoorajmal/finite-trace/actions/workflows/tests.yml/badge.svg)](https://github.com/muhammadtaimoorajmal/finite-trace/actions/workflows/tests.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-app-FF4B4B?logo=streamlit&logoColor=white)
+![92 tests passing](https://img.shields.io/badge/tests-92%20passing-2ea44f)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **RE → ε-NFA (Thompson's Construction) → DFA (Subset Construction) → Minimized DFA**, with step-by-step string simulation.
 
 Semester project (Complex Computing Problem) for *Theory of Automata*, Riphah International University.
 Student: **Muhammad Taimoor Ajmal**, Project 29.
+
+![The minimized DFA reading the string bbd, one symbol at a time](assets/demo.gif)
+
+## Results at a glance
+
+| Stage | Method | Result for Project 29 |
+| --- | --- | --- |
+| Regular expression | validation + recursive descent parser | `(b + bbb + bb)* cc + ad + bbd` |
+| ε-NFA | Thompson's Construction (26 steps) | **36 states** (q0 to q35), 13 symbol moves, 28 ε-moves |
+| DFA | ε-closure + Subset Construction | **10 states** (A to I and the dead state ∅), finals E, G, I |
+| Minimized DFA | Table-Filling, Partition, Hopcroft (all agree) | **8 states**: E, G, I merge into EGI |
+| Simulation | step-by-step trace + animation | `bbd`, `cc`, `bbbcc`, `ad` accepted; `abb`, `bd` rejected |
+
+```text
+Regular Expression: (b + bbb + bb)* cc + ad + bbd
+Test String: bbd
+
+A --b--> C
+C --b--> F
+F --d--> EGI
+EGI is Final State → String Accepted
+
+String Result: Accepted
+```
 
 | | |
 | --- | --- |
