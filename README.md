@@ -11,8 +11,8 @@ Student: **Muhammad Taimoor Ajmal**, Project 29.
 | **Notation** | `+` = union (OR), `*` = Kleene star, side by side = concatenation, `ε` = empty string |
 | **Language** | `b*cc ∪ {ad, bbd}` over the alphabet {a, b, c, d} |
 
-The program takes **any valid regular expression** as input. The Project 29 expression is the
-default, and the example from the project instructions, `(a + b)*abb`, is one click away.
+The program is built **only for the Project 29 expression** (spaces ignored). Any other valid expression
+is declined with a warning, and a malformed one gets a position-based syntax error.
 
 ## Progress (built in 5 modules)
 

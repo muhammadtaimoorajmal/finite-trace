@@ -12,16 +12,16 @@ def app(text=None):
 def test_project_expression_builds_the_thompson_nfa():
     at = app()
     assert not at.exception
-    assert "Valid regular expression" in at.success[0].value
+    assert "Project 29 regular expression accepted" in at.success[0].value
     assert [m.value for m in at.metric][1:] == ["36", "41", "28"]
     assert any("26 fragments" in m.value for m in at.markdown)
 
 
-def test_example_button_loads_the_instructions_example():
-    at = app()
-    next(b for b in at.button if b.label == "Example (a + b)*abb").click().run()
-    assert at.text_input(key="regex").value == "(a + b)*abb"
-    assert at.metric[1].value == "14" and not at.exception
+def test_other_expressions_are_declined_and_reset_restores_project_29():
+    at = app("(a + b)*abb")
+    assert "built only for Project 29" in at.warning[0].value and not at.tabs
+    next(b for b in at.button if b.label == "Reset to Project 29").click().run()
+    assert at.metric[1].value == "36" and not at.exception
 
 
 def test_invalid_expressions_show_errors_and_nothing_else():

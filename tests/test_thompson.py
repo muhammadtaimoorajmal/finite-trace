@@ -5,8 +5,10 @@ import re
 import pytest
 
 from automata.model import EPS
-from automata.regex import EXAMPLE_RE, PROJECT_RE, parse
+from automata.regex import PROJECT_RE, parse
 from automata.thompson import thompson
+
+EXAMPLE_RE = "(a + b)*abb"  # the instructions' example: checks the engine is correct in general
 
 
 def python_regex(node):

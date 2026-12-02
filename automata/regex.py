@@ -11,13 +11,17 @@ The syntax tree uses tuples:
     ("symbol", "a")   ("eps",)   ("concat", left, right)   ("union", left, right)   ("star", inner)
 """
 
-PROJECT_RE = "(b + bbb + bb)* cc + ad + bbd"  # Project 29
-EXAMPLE_RE = "(a + b)*abb"                    # the example from the project instructions
+PROJECT_RE = "(b + bbb + bb)* cc + ad + bbd"  # Project 29: the only expression this program accepts
+LANGUAGE = "b*cc ∪ {ad, bbd}"                 # the set of strings it describes
 EMPTY = "εΛ"                                   # symbols that mean the empty string
 
 
 class RegexError(ValueError):
     """The input is not a valid regular expression (the message says what and where)."""
+
+
+class NotProjectRegex(ValueError):
+    """The input is a valid regular expression, but not the Project 29 one."""
 
 
 def tokenize(text):
@@ -118,6 +122,18 @@ def parse(text):
     """Validate the expression, then return its syntax tree."""
     validate(text)
     return Parser(text).union()
+
+
+def parse_project(text):
+    """Accept only the Project 29 expression (spaces ignored) and return its syntax tree.
+
+    A malformed expression raises RegexError; any other valid expression raises NotProjectRegex.
+    """
+    tree = parse(text)
+    if "".join(text.split()) != "".join(PROJECT_RE.split()):
+        raise NotProjectRegex(f"'{text.strip()}' is a valid regular expression, but this program is built "
+                              f"only for Project 29: {PROJECT_RE}")
+    return tree
 
 
 def to_text(node):

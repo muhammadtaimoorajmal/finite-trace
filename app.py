@@ -7,7 +7,7 @@ import streamlit as st
 
 from automata.diagram import to_dot
 from automata.model import EPS
-from automata.regex import EXAMPLE_RE, PROJECT_RE, RegexError, parse, to_text
+from automata.regex import LANGUAGE, PROJECT_RE, NotProjectRegex, RegexError, parse_project, to_text
 from automata.thompson import thompson
 
 st.set_page_config(page_title="FiniteTrace · Project 29", page_icon="🔁", layout="wide")
@@ -21,7 +21,8 @@ st.markdown("""
 
 st.markdown(f"""<div class="hero"><h1>🔁 FiniteTrace</h1>
 <p>Regular Expression → ε-NFA (Thompson's Construction) → DFA (Subset Construction) → Minimized DFA</p>
-<p><b>Project 29</b> · Muhammad Taimoor Ajmal · RE: <span class="re">{PROJECT_RE}</span></p></div>""",
+<p><b>Project 29</b> · Muhammad Taimoor Ajmal · RE: <span class="re">{PROJECT_RE}</span>
+ · Language: <span class="re">{LANGUAGE}</span></p></div>""",
             unsafe_allow_html=True)
 
 
@@ -43,22 +44,24 @@ def use(expression):
 
 # ---------------------------------------------------------------- input and validation
 st.session_state.setdefault("regex", PROJECT_RE)
-box, b1, b2 = st.columns([4, 1, 1], vertical_alignment="bottom")
+box, button = st.columns([5, 1], vertical_alignment="bottom")
 text = box.text_input("Regular expression ( + means OR, * means repeat, ε is the empty string ); "
-                      "press Enter to build", key="regex")
-b1.button("Project 29 RE", on_click=use, args=(PROJECT_RE,), width="stretch")
-b2.button("Example (a + b)*abb", on_click=use, args=(EXAMPLE_RE,), width="stretch")
+                      "press Enter to check", key="regex")
+button.button("Reset to Project 29", on_click=use, args=(PROJECT_RE,), width="stretch")
 
 try:
-    tree = parse(text)
+    tree = parse_project(text)
 except RegexError as error:
     st.error(plain(f"Invalid Regular Expression: {error}"))
+    st.stop()
+except NotProjectRegex as error:
+    st.warning(plain(f"Not allowed: {error}"))
     st.stop()
 
 nfa, steps = thompson(tree)
 eps_moves = sum(len(t) for (_, x), t in nfa.delta.items() if x == EPS)
 moves = sum(len(t) for t in nfa.delta.values())
-st.success(plain(f"Valid regular expression, read as: {to_text(tree)}"))
+st.success(plain(f"Project 29 regular expression accepted, read as: {to_text(tree)}"))
 c = st.columns(4)
 c[0].metric("Alphabet Σ", "{" + ", ".join(nfa.alphabet) + "}")
 c[1].metric("ε-NFA states", len(nfa.states))

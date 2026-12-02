@@ -3,10 +3,10 @@ import re
 
 import pytest
 
-from automata.regex import EXAMPLE_RE, PROJECT_RE, RegexError, parse, to_text, validate
+from automata.regex import PROJECT_RE, NotProjectRegex, RegexError, parse, parse_project, to_text, validate
 
 
-@pytest.mark.parametrize("text", [PROJECT_RE, EXAMPLE_RE, "(b+bbb+bb)*cc+ad+bbd", " a ", "ε", "a**", "(a)", "Λ + a"])
+@pytest.mark.parametrize("text", [PROJECT_RE, "(a + b)*abb", "(b+bbb+bb)*cc+ad+bbd", " a ", "ε", "a**", "(a)", "Λ + a"])
 def test_valid_expressions_are_accepted(text):
     validate(text)
 
@@ -55,3 +55,20 @@ def test_project_expression_structure():
     assert to_text(tree) == "(b + bbb + bb)*cc + ad + bbd"
     assert to_text(tree[2]) == "bbd" and to_text(tree[1][2]) == "ad"
     assert to_text(tree[1][1]) == "(b + bbb + bb)*cc"
+
+
+@pytest.mark.parametrize("text", [PROJECT_RE, "(b+bbb+bb)*cc+ad+bbd", "  ( b + bbb + bb ) * c c + a d + b b d  "])
+def test_only_the_project_expression_is_accepted(text):
+    assert to_text(parse_project(text)) == "(b + bbb + bb)*cc + ad + bbd"
+
+
+@pytest.mark.parametrize("text", ["(a + b)*abb", "(bb + b + bbb)*cc + ad + bbd", "b*cc + ad + bbd",
+                                  "(B + BBB + BB)* CC + AD + BBD", "(b + bbb + bb)* cc + ad + bbd + ε"])
+def test_other_valid_expressions_are_declined(text):
+    with pytest.raises(NotProjectRegex, match="built only for Project 29"):
+        parse_project(text)
+
+
+def test_malformed_input_is_a_syntax_error_not_a_decline():
+    with pytest.raises(RegexError, match="Missing closing parenthesis"):
+        parse_project("(b + bbb + bb* cc + ad + bbd")
