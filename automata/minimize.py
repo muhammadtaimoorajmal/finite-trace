@@ -1,4 +1,4 @@
-"""Step 4: DFA minimization, written by hand in two ways (no library is used).
+"""Step 4: DFA minimization, written by hand in three ways (no library is used).
 
 Two states p and q are EQUIVALENT if, for every string w, reading w from p ends in a final state
 exactly when reading w from q does. Equivalent states can be merged into one.
@@ -13,7 +13,10 @@ Partition method (equivalence classes, the idea behind Hopcroft's algorithm):
     Round k: split a group if two of its states go to DIFFERENT groups on some symbol.
     Stop when no group splits. Each final group becomes one state of the minimized DFA.
 
-Both methods must give the same groups; the program checks this.
+Hopcroft's algorithm (O(n log n)):
+    The same refinement as the Partition method, driven by a worklist of splitter groups (see hopcroft()).
+
+All methods must give the same groups; the program checks this.
 """
 from .model import EMPTY, Automaton
 
@@ -90,6 +93,48 @@ def partition_method(dfa):
         if len(new_groups) == len(groups):  # nothing split: the partition is final
             return groups, rounds
         groups = new_groups
+
+
+def hopcroft(dfa):
+    """Hopcroft's algorithm, O(n log n). Return (groups, steps).
+
+    Like the Partition method it refines groups, but it works backwards with a WORKLIST of "splitters":
+    for a splitter group A and a symbol x, X = the states whose x-move lands in A. Every group Y that has
+    states both inside and outside X is split into Y ∩ X and Y − X. If Y was waiting in the worklist,
+    both halves replace it; otherwise only the SMALLER half is added (the larger one is already covered).
+    Adding only the smaller half is what gives the O(n log n) running time.
+    """
+    states = ordered_states(dfa)
+    finals = [s for s in states if s in dfa.finals]
+    others = [s for s in states if s not in dfa.finals]
+    groups = [g for g in (others, finals) if g]
+    work = [min(groups, key=len)]  # start with the smaller of {final}, {non-final}
+    steps = []
+    while work:
+        splitter = work.pop(0)
+        for x in dfa.alphabet:
+            # The states whose move on x lands inside the splitter group.
+            into = [s for s in states if target(dfa, s, x) in splitter]
+            new_groups, splits = [], []
+            for y in groups:
+                inside = [s for s in y if s in into]
+                outside = [s for s in y if s not in into]
+                if inside and outside:  # y is not consistent with the splitter: split it
+                    new_groups += [inside, outside]
+                    if y in work:  # replace y in the worklist by both halves
+                        work.remove(y)
+                        work += [inside, outside]
+                    else:          # only the smaller half needs to be processed later
+                        work.append(min(inside, outside, key=len))
+                    splits.append(f"{{{', '.join(y)}}} → {{{', '.join(inside)}}} and {{{', '.join(outside)}}}")
+                else:
+                    new_groups.append(y)
+            groups = new_groups
+            steps.append({"Step": len(steps) + 1, "Splitter": f"{{{', '.join(splitter)}}}", "Symbol": x,
+                          "States moving into it": ", ".join(into) or "none",
+                          "Split": "; ".join(splits) or "no split",
+                          "Worklist after": "  ".join(f"{{{', '.join(g)}}}" for g in work) or "empty"})
+    return sorted(groups, key=lambda g: states.index(g[0])), steps  # groups in display order
 
 
 def merge(dfa, groups):

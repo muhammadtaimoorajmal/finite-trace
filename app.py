@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from automata.diagram import to_dot
-from automata.minimize import merge, ordered_states, partition_method, table_filling
+from automata.minimize import hopcroft, merge, ordered_states, partition_method, table_filling
 from automata.model import EMPTY, EPS
 from automata.regex import LANGUAGE, PROJECT_RE, NotProjectRegex, RegexError, parse_project, to_text
 from automata.simulate import accepts, check_word, run, trace
@@ -147,6 +147,7 @@ nfa, steps = thompson(tree)
 dfa, subsets, subset_steps = subset_construction(nfa)
 groups, marked = table_filling(dfa)
 groups_p, rounds = partition_method(dfa)
+groups_h, hopcroft_steps = hopcroft(dfa)
 small, merged_name = merge(dfa, groups)
 merged_groups = [g for g in groups if len(g) > 1]
 merged_old = {s for g in merged_groups for s in g}
@@ -167,7 +168,7 @@ st.caption("Diagram colours: 🟢 start state · 🔵 final state (double circle
 
 tab_nfa, tab_dfa, tab_min, tab_sim, tab_io, tab_theory = st.tabs([
     "① RE → ε-NFA (Thompson's Construction)", "② ε-NFA → DFA (Subset Construction)",
-    "③ DFA Minimization (Table-Filling and Partition)", "④ String Simulation", "⑤ Input and Output",
+    "③ DFA Minimization (Table-Filling, Partition, Hopcroft)", "④ String Simulation", "⑤ Input and Output",
     "⑥ Theory and Code"])
 
 # ---------------------------------------------------------------- ① Thompson's construction
@@ -223,12 +224,12 @@ with tab_dfa:
 
 # ---------------------------------------------------------------- ③ minimization
 with tab_min:
-    st.subheader("DFA Minimization, done by hand in two ways")
+    st.subheader("DFA Minimization, done by hand in three ways")
     st.markdown("""Two states are **equivalent** if, for every input string, both end in a final state or both do not.
-Equivalent states can be **merged** into one state. No library is used: both methods are written in
-`automata/minimize.py`.""")
+Equivalent states can be **merged** into one state. No library is used: all three methods are written in
+`automata/minimize.py`, and the program checks that they agree.""")
     order = ordered_states(dfa)
-    tf, pm = st.tabs(["Table-Filling Method", "Partition Method"])
+    tf, pm, hc = st.tabs(["Table-Filling Method", "Partition Method", "Hopcroft's Algorithm"])
 
     with tf:
         st.markdown("""**Round 0:** mark every pair where one state is final and the other is not.
@@ -262,10 +263,24 @@ group that go to **different groups** are split apart. **Stop** when no group sp
                 table(rnd["rows"])
         st.info(f"P{len(rounds)} would be the same as P{len(rounds) - 1}: no group splits, so the algorithm stops.")
 
-    same_groups = sorted(map(sorted, groups)) == sorted(map(sorted, groups_p))
+    with hc:
+        st.markdown("""**Hopcroft's algorithm, O(n log n):** the same idea as the Partition method, but it works
+**backwards** with a **worklist of splitters**. Start with groups {non-final}, {final} and put the smaller one in
+the worklist. Take a splitter group A and a symbol x: the states whose x-move lands in A are split away from the
+other states of their group. When a group splits, only its **smaller half** is added to the worklist (or both
+halves, if the group was still waiting), which is what makes it O(n log n). **Stop** when the worklist is empty.""")
+        splits = [row for row in hopcroft_steps if row["Split"] != "no split"]
+        st.markdown(f"**Steps that split a group** ({len(splits)} of {len(hopcroft_steps)} splitter checks)")
+        table(splits, wide="Split")
+        with st.expander(f"Show all {len(hopcroft_steps)} splitter checks"):
+            table(hopcroft_steps, wide="Split")
+        st.info("The worklist is empty, so the algorithm stops.  Final groups: " +
+                "   ".join(f"{{{', '.join(g)}}}" for g in groups_h))
+
+    same_groups = sorted(map(sorted, groups)) == sorted(map(sorted, groups_p)) == sorted(map(sorted, groups_h))
     merged_text = "; ".join(f"{', '.join(g)} → {merged_name[g[0]]}" for g in merged_groups) or "none"
     (st.success if same_groups else st.error)(
-        f"Both methods give the same groups: {same_groups}.  Merged: {merged_text}.  "
+        f"All three methods give the same groups: {same_groups}.  Merged: {merged_text}.  "
         f"The DFA goes from {len(dfa.states)} to {len(small.states)} states.")
 
     before, after = st.columns(2)
@@ -274,7 +289,7 @@ group that go to **different groups** are split apart. **Stop** when no group sp
     after.markdown("**After minimization**")
     table(small.table(), after, highlight={merged_name[g[0]] for g in merged_groups})
     table([{"Old states": ", ".join(g), "New state": merged_name[g[0]],
-            "Reason": "equivalent: no string can tell them apart (never marked, same group in every round)"
+            "Reason": "equivalent: no string can tell them apart (never marked, never split)"
             if len(g) > 1 else "distinguishable from every other state"} for g in groups], wide="Reason")
     st.markdown(f"**Minimized DFA state diagram:** {len(small.states)} states" +
                 ("" if show_dead else " (the dead state ∅ is not drawn; every missing move goes to ∅)"))
@@ -291,7 +306,7 @@ arrow for that symbol; the string is **accepted** if the DFA ends in a final sta
         word = box.text_input("Test string (letters a, b, c, d; leave empty or type ε for the empty string)",
                               "bbd").strip()
         button.form_submit_button("Run ▶", type="primary", width="stretch")
-    word = "" if word == "ε" else word
+    word = "" if word in ("ε", "Λ") else word  # both symbols mean the empty string, as in the RE
     choice = st.radio("Run it on", ["Minimized DFA", "DFA (before minimization)"], horizontal=True)
     machine = small if choice == "Minimized DFA" else dfa
     if error := check_word(machine, word):
@@ -304,7 +319,7 @@ arrow for that symbol; the string is **accepted** if the DFA ends in a final sta
                        "cc\nbcc\nbbbbcc\nad\nbbd\nbd\nbbbd\nabb\nε", height=220)
     results = []
     for line in filter(str.strip, raw.splitlines()):
-        test = "" if line.strip() == "ε" else line.strip()
+        test = "" if line.strip() in ("ε", "Λ") else line.strip()
         if error := check_word(small, test):
             st.error(plain(error))
             continue
@@ -390,6 +405,10 @@ redundancy that remains: {len(dfa.states)} → {len(small.states)} states.""")
         {"Automata concept": "State equivalence: Partition", "Code": "minimize.partition_method()",
          "How it is implemented": "Starts with {non-final}, {final} and splits a group whenever its states go "
                                   "to different groups on some symbol, until nothing splits."},
+        {"Automata concept": "State equivalence: Hopcroft's algorithm", "Code": "minimize.hopcroft()",
+         "How it is implemented": "A worklist of splitter groups: the states whose move on x lands in the "
+                                  "splitter are split from the rest of their group; only the smaller half of a "
+                                  "split is queued, giving O(n log n)."},
         {"Automata concept": "Merging equivalent states", "Code": "minimize.merge()",
          "How it is implemented": "One new state per group (E, G, I → EGI); its moves are taken from any member, "
                                   "because all members agree."},
@@ -409,5 +428,7 @@ redundancy that remains: {len(dfa.states)} → {len(small.states)} states.""")
 * **Subset Construction** is the standard way to remove nondeterminism and ε-moves: one DFA state for each
   reachable set of NFA states.
 * **Table-Filling** and the **Partition method** are both written by hand, easy to check on paper, and show the
-  before and after evidence clearly. The Partition method is the idea behind Hopcroft's O(n log n) algorithm.
-  Running both and checking that they agree makes the result more trustworthy.""")
+  before and after evidence clearly.
+* **Hopcroft's algorithm** is the fastest known DFA minimization, O(n log n): it refines the same partition but
+  only re-checks the smaller half of every split. It is the algorithm named in the project brief.
+* Running all three and checking that they agree makes the result more trustworthy.""")

@@ -1,6 +1,6 @@
 # FiniteTrace: Project 29
 
-**RE → ε-NFA (Thompson's Construction) → DFA (Subset Construction) → Minimized DFA**
+**RE → ε-NFA (Thompson's Construction) → DFA (Subset Construction) → Minimized DFA**, with step-by-step string simulation.
 
 Semester project (Complex Computing Problem) for *Theory of Automata*, Riphah International University.
 Student: **Muhammad Taimoor Ajmal**, Project 29.
@@ -20,7 +20,7 @@ is declined with a warning, and a malformed one gets a position-based syntax err
 | --- | --- | --- |
 | 1 | RE validation with position-based errors, parser, **Thompson's Construction** (all intermediate steps, ε-NFA transition table, diagram) | ✅ done |
 | 2 | ε-closure and **Subset Construction** (each DFA state is a subset of NFA states; start and final states marked) | ✅ done |
-| 3 | **DFA Minimization**, done by hand two ways: **Table-Filling** and **Partition** method, with before/after tables and merged states highlighted | ✅ done |
+| 3 | **DFA Minimization**, done by hand three ways: **Table-Filling**, **Partition** method and **Hopcroft's algorithm**, with before/after tables and merged states highlighted | ✅ done |
 | 4 | **String simulation** module (`q0 --a--> q1 … Final State → String Accepted`), many strings, animation, full interface | ✅ done |
 | 5 | **Input/output example**, **connection between theory and code**, full live testing, documentation | ✅ done |
 
@@ -48,13 +48,16 @@ is declined with a warning, and a malformed one gets a position-based syntax err
 
 ## Module 3: what it does
 
-DFA minimization written by hand in two ways (no library), and the program checks that both agree:
+DFA minimization written by hand in three ways (no library), and the program checks that all three agree:
 
 - **Table-Filling method:** round 0 marks every (final, non-final) pair; each later round marks a pair
   whose moves lead to a pair marked earlier; unmarked pairs are equivalent. For Project 29: rounds 0, 1, 2,
   and the unmarked pairs are (E, G), (E, I), (G, I).
 - **Partition method:** P0 = {non-final}, {final}; each round splits a group whose states go to different
   groups. For Project 29: P0, P1, P2, then no group splits.
+- **Hopcroft's algorithm, O(n log n):** the algorithm named in the project brief. A worklist of splitter
+  groups: the states whose move on x lands in the splitter are split from the rest of their group, and only
+  the smaller half of each split is queued. For Project 29: 5 splits in 28 splitter checks.
 - **Result:** E, G, I merge into **EGI**; the DFA goes from **10 to 8 states** (A, B, C, D, EGI, F, H, ∅).
   The app shows the distinguishability table, every round with reasons, the partitions, before/after tables
   with the merged states highlighted, and the minimized diagram (merged state with an orange border).
@@ -77,10 +80,10 @@ DFA minimization written by hand in two ways (no library), and the program check
   (`Regular Expression: …`, `Test String: …`), followed by the ε-NFA table, the DFA table, the minimized
   DFA table, the step-by-step trace and `String Result: Accepted / Rejected` for the string being tested.
 - **Theory and Code tab:** a table linking every automata concept (Thompson's Construction, ε-closure,
-  subset construction, Table-Filling, Partition, merging, string acceptance, diagrams) to the function
+  subset construction, Table-Filling, Partition, Hopcroft, merging, string acceptance, diagrams) to the function
   that implements it and how, plus why these algorithms were chosen.
-- **Testing:** 91 automated tests (pytest + Streamlit AppTest), with Python's `re` used as an independent
-  check of the language, and a live browser test of every requirement (41 checks: error messages,
+- **Testing:** 92 automated tests (pytest + Streamlit AppTest), with Python's `re` used as an independent
+  check of the language, and a live browser test of every requirement (42 checks: error messages,
   diagram colours, dashed ε-moves, every animation step, phone-width layout).
 
 ## Screenshots
@@ -92,6 +95,8 @@ DFA minimization written by hand in two ways (no library), and the program check
 | ![Table-Filling](assets/min.png) | ![Minimized DFA](assets/min2.png) |
 | **Input and Output** | **Theory and Code** |
 | ![Input and Output](assets/io.png) | ![Theory and Code](assets/theory.png) |
+| **Hopcroft's algorithm** | **Phone width** |
+| ![Hopcroft's algorithm](assets/hopcroft.png) | ![Phone width](assets/phone.png) |
 
 ## Project structure
 
@@ -103,7 +108,7 @@ automata/
   regex.py              validation (position-based errors) and the recursive descent parser
   thompson.py           Thompson's Construction: syntax tree -> ε-NFA, with every step recorded
   subset.py             ε-closure, move and Subset Construction: ε-NFA -> DFA
-  minimize.py           DFA minimization: Table-Filling method and Partition method, and merging
+  minimize.py           DFA minimization: Table-Filling, Partition method, Hopcroft, and merging
   simulate.py           string simulation: runs a string on a DFA and prints every step
   model.py              the Automaton class used by every machine
   diagram.py            automatic Graphviz state diagrams
@@ -111,7 +116,7 @@ tests/
   test_regex.py         validation messages and operator precedence
   test_thompson.py      NFA structure, and the language checked against Python's re
   test_subset.py        ε-closure, the DFA states and subsets, and the DFA language
-  test_minimize.py      both minimization methods, against the report, and minimality
+  test_minimize.py      all three minimization methods, against the report, and minimality
   test_simulate.py      the step-by-step traces and the accepted language
   test_app.py           the interface (Streamlit AppTest)
 ```
@@ -138,7 +143,7 @@ Then open <http://localhost:8501>. After pulling new code, stop the app with Ctr
 python -m pytest
 ```
 
-All 91 tests pass (also run by GitHub Actions on Python 3.11 and 3.13).
+All 92 tests pass (also run by GitHub Actions on Python 3.11 and 3.13).
 
 ## License
 

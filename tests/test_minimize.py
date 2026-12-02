@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from automata.minimize import merge, ordered_states, partition_method, table_filling
+from automata.minimize import hopcroft, merge, ordered_states, partition_method, table_filling
 from automata.regex import PROJECT_RE, parse
 from automata.subset import subset_construction
 from automata.thompson import thompson
@@ -14,6 +14,7 @@ from test_thompson import python_regex
 DFA, _, _ = subset_construction(thompson(parse(PROJECT_RE))[0])
 GROUPS, MARKED = table_filling(DFA)
 GROUPS_P, ROUNDS = partition_method(DFA)
+GROUPS_H, HOPCROFT_STEPS = hopcroft(DFA)
 SMALL, NAME = merge(DFA, GROUPS)
 
 # The distinguishability table from the report (section 7.1): pair -> round in which it was marked.
@@ -45,9 +46,17 @@ def test_partition_rounds():
     assert ROUNDS[0]["rows"][1] == {"State": "B", "Group": "G1", "a": "G1", "b": "G1", "c": "G1", "d": "G2"}
 
 
-def test_both_methods_merge_E_G_I():
-    assert sorted(map(sorted, GROUPS)) == sorted(map(sorted, GROUPS_P))
+def test_all_three_methods_merge_E_G_I():
+    assert sorted(map(sorted, GROUPS)) == sorted(map(sorted, GROUPS_P)) == sorted(map(sorted, GROUPS_H))
     assert [g for g in GROUPS if len(g) > 1] == [["E", "G", "I"]]
+    assert GROUPS_H == [["A"], ["B"], ["C"], ["D"], ["E", "G", "I"], ["F"], ["H"], ["∅"]]  # display order
+
+
+def test_hopcroft_steps():
+    splits = [r for r in HOPCROFT_STEPS if r["Split"] != "no split"]
+    assert HOPCROFT_STEPS[0]["Splitter"] == "{E, G, I}"  # the smaller initial group goes first
+    assert splits[0]["Split"] == "{A, B, C, D, F, H, ∅} → {D} and {A, B, C, F, H, ∅}"
+    assert len(splits) == 5 and HOPCROFT_STEPS[-1]["Worklist after"] == "empty"
 
 
 def test_minimized_dfa_matches_the_report():
@@ -78,7 +87,8 @@ def test_minimized_dfa_is_correct_and_minimal(text):
     dfa, _, _ = subset_construction(thompson(tree)[0])
     groups, _ = table_filling(dfa)
     groups_p, _ = partition_method(dfa)
-    assert sorted(map(sorted, groups)) == sorted(map(sorted, groups_p))      # both methods agree
+    groups_h, _ = hopcroft(dfa)
+    assert sorted(map(sorted, groups)) == sorted(map(sorted, groups_p)) == sorted(map(sorted, groups_h))  # all agree
     small, _ = merge(dfa, groups)
     oracle = re.compile(python_regex(tree))
     for n in range(8):                                                       # same language

@@ -14,7 +14,7 @@ def test_project_expression_builds_the_thompson_nfa():
     assert not at.exception
     assert "Project 29 regular expression accepted" in at.success[0].value
     assert [m.value for m in at.metric] == ["{a, b, c, d}", "36", "10", "8"]
-    assert len(at.tabs) == 8  # six main tabs + the two minimization methods
+    assert len(at.tabs) == 9  # six main tabs + the three minimization methods
     assert any("26 fragments" in m.value for m in at.markdown)
 
 
@@ -44,10 +44,11 @@ def test_subset_construction_tab():
 
 def test_minimization_tab():
     at = app()
-    assert any("Both methods give the same groups: True" in s.value and "E, G, I → EGI" in s.value
+    assert any("All three methods give the same groups: True" in s.value and "E, G, I → EGI" in s.value
                and "from 10 to 8 states" in s.value for s in at.success)
     assert any("Unmarked (equivalent) pairs: (E, G), (E, I), (G, I)" in i.value for i in at.info)
     assert any(m.value.startswith("**P2:**") for m in at.markdown)
+    assert any("worklist is empty" in i.value and "{E, G, I}" in i.value for i in at.info)
 
 
 def run_string(at, word):
@@ -76,16 +77,18 @@ def test_string_simulation_on_the_dfa_before_minimization_and_bad_input():
     assert any(e.value == "∅ is not a Final State → String Rejected" for e in at.error)
     at = run_string(at, "abx")
     assert any("'x'" in e.value for e in at.error) and not at.exception
+    at = run_string(at, "Λ")  # Λ means the empty string, as in the RE
+    assert any(c.value == "A is not a Final State → String Rejected" for c in at.code)
 
 
 def test_multiple_strings_table():
     at = app()
-    at.text_area[0].set_value("\n".join(["cc", "bd", "ε", "abx"])).run()
+    at.text_area[0].set_value("\n".join(["cc", "bd", "ε", "abx", "Λ"])).run()
     assert any("'x'" in e.value for e in at.error)
     data = next(d.value for d in at.dataframe if "DFA agrees" in d.value.columns)
-    assert list(data["String"]) == ["cc", "bd", "ε"]
-    assert list(data["Result"]) == ["✅ Accepted", "❌ Rejected", "❌ Rejected"]
-    assert list(data["DFA agrees"]) == ["yes", "yes", "yes"]
+    assert list(data["String"]) == ["cc", "bd", "ε", "ε"]
+    assert list(data["Result"]) == ["✅ Accepted", "❌ Rejected", "❌ Rejected", "❌ Rejected"]
+    assert list(data["DFA agrees"]) == ["yes", "yes", "yes", "yes"]
 
 
 def test_input_and_output_example_follows_the_instructions():
@@ -101,7 +104,7 @@ def test_theory_and_code_tab_lists_every_concept():
     at = app()
     concepts = next(m.value for m in at.markdown if m.value.startswith("| Automata concept"))
     for concept in ["Thompson's Construction", "ε-closure", "subsets of NFA states", "Table-Filling", "Partition",
-                    "Merging", "String acceptance", "State diagrams"]:
+                    "Hopcroft", "Merging", "String acceptance", "State diagrams"]:
         assert concept in concepts
     background = next(m.value for m in at.markdown if "5-tuple" in m.value)
     for term in ["Regular expression (RE)", "ε-NFA", "DFA", "ε-closure(T)", "Equivalent states", "State explosion",
